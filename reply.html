@@ -54,8 +54,8 @@
         <div class="flex items-center justify-between">
           <span class="text-sm font-bold">2. 哪幾天可以服事？</span>
           <div class="flex gap-1.5">
-            <button id="btnAll" type="button" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100">全部可以</button>
-            <button id="btnNone" type="button" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100">都不行</button>
+            <button id="btnAll" type="button" class="text-sm px-3 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-100">全部可以</button>
+            <button id="btnNone" type="button" class="text-sm px-3 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-100">都不行</button>
           </div>
         </div>
         <div id="datesGrid" class="grid grid-cols-2 gap-2"></div>
@@ -118,15 +118,25 @@
       return m ? `${m}月` : '本月';
     }
 
+    // 預覽版：不連資料庫，向外層的管理頁要假名單
+    const DEMO = window.DEMO_REPLY === true;
+    const ask = msg => new Promise(ok => { const f = e => { if (e.source === parent) { removeEventListener('message', f); ok(e.data); } }; addEventListener('message', f); parent.postMessage(msg, '*'); });
+    // 每個月的回覆分開存，換月不會混在一起
+    const replyId = id => data.month + '~' + id;
+
     async function load() {
-      if (!replyKey) {
+      if (!replyKey && !DEMO) {
         showError('請使用 LINE 群組裡的「回覆連結」開啟這個頁面。');
         return;
       }
       try {
-        const res = await fetch(AREA_URL + '.json', { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const area = await res.json();
+        let area;
+        if (DEMO) area = (await ask({ t: 'load' })).area;
+        else {
+          const res = await fetch(AREA_URL + '.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          area = await res.json();
+        }
         const raw = area && area.view;
         if (!raw || !raw.people) {
           showError('這個回覆連結找不到資料，請向排班同工索取最新的回覆連結。');
@@ -218,7 +228,7 @@
         note.classList.add('hidden');
         return;
       }
-      const rep = data.replies[id];
+      const rep = data.replies[replyId(id)];
       selected = new Set(rep && rep.replied ? rep.availableDates.filter(d => data.dates.includes(d)) : []);
       if (rep && rep.replied) {
         note.textContent = '你已經回覆過，下面是目前的紀錄，可以修改後重新送出。';
@@ -238,26 +248,31 @@
       btn.textContent = '送出中…';
       const available = data.dates.filter(d => selected.has(d));
       const payload = {};
-      payload[encKey(currentId)] = {
+      payload[encKey(replyId(currentId))] = {
         replied: true,
         availableDates: available,
+        asked: data.dates,
         via: 'online',
         at: Date.now()
       };
       try {
-        const res = await fetch(AREA_URL + '/replies.json', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (DEMO) await ask({ t: 'save', payload });
+        else {
+          const res = await fetch(AREA_URL + '/replies.json', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+        }
         try { localStorage.setItem(LAST_MEMBER_KEY, currentId); } catch (e) {}
-        data.replies[currentId] = { replied: true, availableDates: available };
+        data.replies[replyId(currentId)] = { replied: true, availableDates: available };
         const m = data.members.find(x => x.id === currentId);
         $('doneSummary').textContent = available.length
           ? `${m ? m.name : ''}：${available.map(dateLabel).join('、')} 可以服事`
           : `${m ? m.name : ''}：${monthLabel()}都不方便`;
         $('formBox').classList.add('hidden');
+        $('errorBox').classList.add('hidden');
         $('doneBox').classList.remove('hidden');
         window.scrollTo(0, 0);
       } catch (e) {
