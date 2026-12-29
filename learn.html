@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><title>教會服事排班 教學</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><meta name="description" content="教會服事排班的互動教學和短影片：同工怎麼回覆、管理者怎麼排班。">
+<style>*{box-sizing:border-box}:root{--bg:#e6f2f0;--card:#fff;--ink:#17211f;--mut:#4d5c59;--line:#cfdad7;--main:#00695f;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121a18;--card:#1c2725;--ink:#ecf4f2;--mut:#b4c4c0;--line:#3a4a46;--main:#5fd3c4;--on:#04211d}}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 "Noto Sans TC",system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}main{max-width:520px;margin:auto;padding:28px 16px calc(32px + env(safe-area-inset-bottom))}h1{font-size:30px;line-height:1.35;margin:0 0 8px}main>p{margin:0 0 20px;color:var(--mut)}
+section{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px 16px;margin-bottom:16px}h2{font-size:24px;line-height:1.4;margin:0 0 4px}section p{margin:0 0 16px;color:var(--mut)}
+.b{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;border:2px solid var(--main);color:var(--main);font-weight:700;font-size:19px;text-decoration:none;margin-top:12px;width:100%;background:none;font-family:inherit;cursor:pointer}.go{background:var(--main);color:var(--on)}
+video{display:block;width:100%;max-width:340px;margin:16px auto 0;border-radius:16px;border:1px solid var(--line);background:#000}[hidden]{display:none!important}</style></head><body><main>
+<h1>教會服事排班 教學</h1><p>不用先看說明。按「跟著練習」，照提示按一遍就會了。</p>
+<section><h2>我是同工</h2><p>學會回覆自己哪幾天可以服事。</p><a class="b go" href="practice.html">跟著練習（1 分鐘）</a><button class="b" data-v="v1">看影片（不到 1 分鐘）</button><video id="v1" hidden controls playsinline preload="none" src="video/member.mp4"></video><a class="b" href="guide.html">看圖文說明</a></section>
+<section><h2>我負責排班</h2><p>學會每個月怎麼問大家、排班、傳出班表。</p><a class="b go" href="practice-admin.html">跟著練習（3 分鐘）</a><button class="b" data-v="v2">看影片（1 分多鐘）</button><video id="v2" hidden controls playsinline preload="none" src="video/admin.mp4"></video><a class="b" href="guide-admin.html">看圖文說明</a></section>
+</main><script>document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{const v=document.getElementById(b.dataset.v);v.hidden=false;b.hidden=true;v.play().catch(()=>{})}));</script></body></html>

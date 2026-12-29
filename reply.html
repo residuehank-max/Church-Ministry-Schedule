@@ -14,11 +14,15 @@
       background-color: #f8fafc;
       color: #0f172a;
     }
-    .date-btn[aria-pressed="true"] {
+    .date-btn[aria-pressed="true"], .role-btn[aria-pressed="true"] {
       background-color: #0f172a;
       border-color: #0f172a;
       color: #ffffff;
     }
+    .guide-link { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+    .role-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .role-btn { min-height: 48px; padding: 6px 16px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 600; }
+    .role-btn small { font-size: 12px; font-weight: 400; margin-left: 6px; }
     .date-btn[aria-pressed="true"] .mark { visibility: visible; }
     .date-btn .mark { visibility: hidden; }
   </style>
@@ -33,6 +37,8 @@
         <p class="text-xs text-slate-500">勾選你可以服事的日期，送出後同工會自動看到</p>
       </div>
     </header>
+
+    <a id="guideLink" href="guide.html" class="guide-link">第一次填？看圖教學（1 分鐘）</a>
 
     <!-- Loading / error -->
     <div id="loadingBox" class="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500 shadow-sm">
@@ -50,9 +56,15 @@
         <p id="prevReplyNote" class="hidden text-xs text-emerald-700 bg-emerald-50 rounded-lg px-2.5 py-1.5"></p>
       </div>
 
+      <div id="rolesCard" class="hidden bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="text-sm font-bold">2. 這次要回覆哪個服事？</div>
+        <div id="rolesList" class="role-list"></div>
+        <p class="text-xs text-slate-500">可以選一個或多個。日期不一樣的話，請分開回覆，先送出一個再回下一個。</p>
+      </div>
+
       <div id="datesCard" class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3 opacity-40 pointer-events-none">
         <div class="flex items-center justify-between">
-          <span class="text-sm font-bold">2. 哪幾天可以服事？</span>
+          <span id="datesTitle" class="text-sm font-bold">2. 哪幾天可以服事？</span>
           <div class="flex gap-1.5">
             <button id="btnAll" type="button" class="text-sm px-3 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-100">全部可以</button>
             <button id="btnNone" type="button" class="text-sm px-3 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-100">都不行</button>
@@ -72,6 +84,7 @@
       <div class="text-3xl">🙏</div>
       <h2 class="text-base font-bold text-emerald-800">已收到你的回覆，謝謝！</h2>
       <p id="doneSummary" class="text-sm text-slate-700"></p>
+      <button id="btnNext" type="button" class="hidden w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-semibold shadow-sm transition"></button>
       <button id="btnEditAgain" type="button" class="text-sm px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-100">修改回覆</button>
     </section>
 
@@ -91,6 +104,7 @@
       if (replyKey) localStorage.setItem(REPLY_KEY_STORE, replyKey);
       else replyKey = localStorage.getItem(REPLY_KEY_STORE) || '';
     } catch (e) {}
+    if (replyKey) document.getElementById('guideLink').href = 'guide.html#k=' + replyKey;
     const AREA_URL = `${DB_BASE}/r/${replyKey}`;
     const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -102,6 +116,7 @@
     let data = { month: '', dates: [], roles: [], members: [], replies: {} };
     let selected = new Set();
     let currentId = '';
+    let picked = new Set(); // 這次要回覆的項目
 
     const $ = id => document.getElementById(id);
 
@@ -120,9 +135,26 @@
 
     // 預覽版：不連資料庫，向外層的管理頁要假名單
     const DEMO = window.DEMO_REPLY === true;
-    const ask = msg => new Promise(ok => { const f = e => { if (e.source === parent) { removeEventListener('message', f); ok(e.data); } }; addEventListener('message', f); parent.postMessage(msg, '*'); });
+    const ask = window.DEMO_ASK || (msg => new Promise(ok => { const f = e => { if (e.source === parent) { removeEventListener('message', f); ok(e.data); } }; addEventListener('message', f); parent.postMessage(msg, '*'); }));
     // 每個月的回覆分開存，換月不會混在一起
     const replyId = id => data.month + '~' + id;
+
+    // 分項目回覆：by 是每一項各自的日期；沒有 by 就是全部項目同一份
+    const label = r => r.replace(/\d+$/, '') || r;
+    const normReply = r => {
+      const o = { replied: !!(r && r.replied), availableDates: toArr(r && r.availableDates), asked: toArr(r && r.asked) };
+      const by = toArr(r && r.by).filter(x => x && x.role).map(x => ({ role: x.role, dates: toArr(x.dates), asked: toArr(x.asked) }));
+      if (by.length) o.by = by;
+      return o;
+    };
+    const member = () => data.members.find(m => m.id === currentId);
+    const groups = m => [...new Set(m.roles.map(label))];
+    function replyOf(group) {
+      const rep = data.replies[replyId(currentId)];
+      if (!rep || !rep.replied) return null;
+      if (!rep.by) return { dates: rep.availableDates, asked: rep.asked };
+      return rep.by.find(x => label(x.role) === group) || null;
+    }
 
     async function load() {
       if (!replyKey && !DEMO) {
@@ -150,7 +182,7 @@
         raw.replies = area.replies || {};
         data.replies = {};
         Object.entries(raw.replies || {}).forEach(([id, r]) => {
-          data.replies[decKey(id)] = { replied: !!(r && r.replied), availableDates: toArr(r && r.availableDates) };
+          data.replies[decKey(id)] = normReply(r);
         });
         render();
       } catch (e) {
@@ -182,7 +214,7 @@
       sorted.forEach(m => {
         const opt = document.createElement('option');
         opt.value = m.id;
-        const shown = [...new Set(m.roles.map(r => r.replace(/\d+$/, '')))];
+        const shown = groups(m);
         opt.textContent = shown.length ? `${m.name}（${shown.join('、')}）` : m.name;
         sel.appendChild(opt);
       });
@@ -218,44 +250,98 @@
       });
     }
 
-    function chooseMember(id) {
+    function renderRoles() {
+      const gs = groups(member());
+      $('rolesCard').classList.toggle('hidden', gs.length < 2);
+      $('datesTitle').textContent = `${gs.length < 2 ? 2 : 3}. 哪幾天可以服事？`;
+      const list = $('rolesList');
+      list.innerHTML = '';
+      gs.forEach(g => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'role-btn';
+        btn.setAttribute('aria-pressed', picked.has(g) ? 'true' : 'false');
+        btn.textContent = g;
+        if (replyOf(g)) { const s = document.createElement('small'); s.textContent = '已回'; btn.appendChild(s); }
+        btn.addEventListener('click', () => {
+          if (picked.has(g)) picked.delete(g);
+          else { picked.add(g); if (picked.size === 1) loadDates(g); }
+          renderRoles();
+          updateForm();
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function loadDates(g) {
+      const rep = replyOf(g);
+      selected = new Set(rep ? rep.dates.filter(d => data.dates.includes(d)) : []);
+    }
+
+    // 選好項目才能勾日期
+    function updateForm() {
+      const ok = picked.size > 0;
+      const done = [...picked].filter(replyOf);
+      const note = $('prevReplyNote');
+      const many = groups(member()).length > 1;
+      note.textContent = `${many ? done.join('、') : '你'}已經回覆過，可以修改後重新送出。`;
+      note.classList.toggle('hidden', !done.length);
+      $('datesCard').classList.toggle('opacity-40', !ok);
+      $('datesCard').classList.toggle('pointer-events-none', !ok);
+      $('btnSubmit').disabled = !ok;
+      renderDates();
+    }
+
+    function chooseMember(id, group) {
       currentId = id;
+      picked = new Set();
+      selected = new Set();
       const card = $('datesCard');
       const note = $('prevReplyNote');
       if (!id) {
         card.classList.add('opacity-40', 'pointer-events-none');
         $('btnSubmit').disabled = true;
         note.classList.add('hidden');
+        $('rolesCard').classList.add('hidden');
+        renderDates();
         return;
       }
-      const rep = data.replies[replyId(id)];
-      selected = new Set(rep && rep.replied ? rep.availableDates.filter(d => data.dates.includes(d)) : []);
-      if (rep && rep.replied) {
-        note.textContent = '你已經回覆過，下面是目前的紀錄，可以修改後重新送出。';
-        note.classList.remove('hidden');
-      } else {
-        note.classList.add('hidden');
-      }
-      card.classList.remove('opacity-40', 'pointer-events-none');
-      $('btnSubmit').disabled = false;
-      renderDates();
+      const gs = groups(member());
+      if (gs.length === 1) group = gs[0];
+      if (group) { picked.add(group); loadDates(group); }
+      renderRoles();
+      updateForm();
+    }
+
+    // 送出前再讀一次最新的回覆，才不會蓋掉另一項
+    async function latest() {
+      const k = replyId(currentId);
+      if (DEMO) return normReply((await ask({ t: 'load' })).area.replies[k]);
+      const res = await fetch(`${AREA_URL}/replies/${encodeURIComponent(encKey(k))}.json`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return normReply(await res.json());
     }
 
     async function submit() {
-      if (!currentId) return;
+      if (!currentId || !picked.size) return;
       const btn = $('btnSubmit');
       btn.disabled = true;
       btn.textContent = '送出中…';
       const available = data.dates.filter(d => selected.has(d));
+      const m = member(), gs = groups(m), now = [...picked];
       const payload = {};
-      payload[encKey(replyId(currentId))] = {
-        replied: true,
-        availableDates: available,
-        asked: data.dates,
-        via: 'online',
-        at: Date.now()
-      };
+      const record = { replied: true, availableDates: available, asked: data.dates, via: 'online', at: Date.now() };
       try {
+        if (gs.length > 1) {
+          data.replies[replyId(currentId)] = await latest();
+          record.by = m.roles.map(role => {
+            if (picked.has(label(role))) return { role, dates: available, asked: data.dates };
+            const old = replyOf(label(role));
+            return old && { role, dates: old.dates, asked: old.asked.length ? old.asked : data.dates };
+          }).filter(Boolean);
+          record.availableDates = data.dates.filter(d => record.by.some(x => x.dates.includes(d)));
+        }
+        payload[encKey(replyId(currentId))] = record;
         if (DEMO) await ask({ t: 'save', payload });
         else {
           const res = await fetch(AREA_URL + '/replies.json', {
@@ -266,14 +352,19 @@
           if (!res.ok) throw new Error('HTTP ' + res.status);
         }
         try { localStorage.setItem(LAST_MEMBER_KEY, currentId); } catch (e) {}
-        data.replies[replyId(currentId)] = { replied: true, availableDates: available };
-        const m = data.members.find(x => x.id === currentId);
+        data.replies[replyId(currentId)] = normReply(record);
+        const who = m.name + (gs.length > 1 ? `（${now.join('、')}）` : '');
         $('doneSummary').textContent = available.length
-          ? `${m ? m.name : ''}：${available.map(dateLabel).join('、')} 可以服事`
-          : `${m ? m.name : ''}：${monthLabel()}都不方便`;
+          ? `${who}：${available.map(dateLabel).join('、')} 可以服事`
+          : `${who}：${monthLabel()}都不方便`;
+        const rest = gs.filter(g => !replyOf(g));
+        $('btnNext').classList.toggle('hidden', !rest.length);
+        $('btnNext').textContent = rest.length ? `繼續回覆「${rest[0]}」` : '';
+        $('btnNext').onclick = () => openForm(rest[0]);
         $('formBox').classList.add('hidden');
         $('errorBox').classList.add('hidden');
         $('doneBox').classList.remove('hidden');
+        $('guideLink').classList.add('hidden');
         window.scrollTo(0, 0);
       } catch (e) {
         $('errorBox').textContent = '送出失敗，請確認網路後再按一次「送出回覆」。';
@@ -288,12 +379,14 @@
     $('btnAll').addEventListener('click', () => { selected = new Set(data.dates); renderDates(); });
     $('btnNone').addEventListener('click', () => { selected = new Set(); renderDates(); });
     $('btnSubmit').addEventListener('click', submit);
-    $('btnEditAgain').addEventListener('click', () => {
+    function openForm(group) {
       $('doneBox').classList.add('hidden');
+      $('guideLink').classList.remove('hidden');
       $('errorBox').classList.add('hidden');
       $('formBox').classList.remove('hidden');
-      chooseMember(currentId);
-    });
+      chooseMember(currentId, group);
+    }
+    $('btnEditAgain').addEventListener('click', () => openForm(picked.size === 1 ? [...picked][0] : ''));
 
     load();
   </script>

@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<script>(()=>{const m={};Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>k in m?m[k]:null,setItem:(k,v)=>{m[k]=String(v)},removeItem:k=>{delete m[k]}}})})();window.DEMO_NAMES='小明 小華 小美 小玉 小安 小樂 小傑 小宇 小剛 小文 小雲 阿寶 阿良 - 阿珍 - 阿芳 阿蓮 -'.split(' ');</script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>同工練習｜教會服事排班</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .date-btn[aria-pressed="true"], .role-btn[aria-pressed="true"] {
+      background-color: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+    }
+    .guide-link { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+    .role-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .role-btn { min-height: 48px; padding: 6px 16px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 600; }
+    .role-btn small { font-size: 12px; font-weight: 400; margin-left: 6px; }
+    .date-btn[aria-pressed="true"] .mark { visibility: visible; }
+    .date-btn .mark { visibility: hidden; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <main class="max-w-md mx-auto px-4 py-6 space-y-4">
+
+    <header class="flex items-center gap-2.5">
+      <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shrink-0">服</div>
+      <div>
+        <h1 id="pageTitle" class="text-lg font-bold leading-tight">服事時間回覆</h1>
+        <p class="text-xs text-slate-500">勾選你可以服事的日期，送出後同工會自動看到</p>
+      </div>
+    </header>
+
+    <a id="guideLink" href="guide.html" class="guide-link">第一次填？看圖教學（1 分鐘）</a>
+
+    <!-- Loading / error -->
+    <div id="loadingBox" class="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500 shadow-sm">
+      讀取中…
+    </div>
+    <div id="errorBox" class="hidden bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-4 text-sm"></div>
+
+    <!-- Form -->
+    <section id="formBox" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2">
+        <label for="memberSelect" class="block text-sm font-bold">1. 你是哪一位？</label>
+        <select id="memberSelect" class="w-full text-base border border-slate-300 rounded-lg px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+          <option value="">— 請選擇你的名字 —</option>
+        </select>
+        <p id="prevReplyNote" class="hidden text-xs text-emerald-700 bg-emerald-50 rounded-lg px-2.5 py-1.5"></p>
+      </div>
+
+      <div id="rolesCard" class="hidden bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="text-sm font-bold">2. 這次要回覆哪個服事？</div>
+        <div id="rolesList" class="role-list"></div>
+        <p class="text-xs text-slate-500">可以選一個或多個。日期不一樣的話，請分開回覆，先送出一個再回下一個。</p>
+      </div>
+
+      <div id="datesCard" class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3 opacity-40 pointer-events-none">
+        <div class="flex items-center justify-between">
+          <span id="datesTitle" class="text-sm font-bold">2. 哪幾天可以服事？</span>
+          <div class="flex gap-1.5">
+            <button id="btnAll" type="button" class="text-sm px-3 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-100">全部可以</button>
+            <button id="btnNone" type="button" class="text-sm px-3 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-100">都不行</button>
+          </div>
+        </div>
+        <div id="datesGrid" class="grid grid-cols-2 gap-2"></div>
+        <p class="text-xs text-slate-500">點一下選取，再點一下取消。沒有任何一天可以，直接送出即可。</p>
+      </div>
+
+      <button id="btnSubmit" type="button" disabled class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-base font-semibold shadow-sm transition">
+        送出回覆
+      </button>
+    </section>
+
+    <!-- Done -->
+    <section id="doneBox" class="hidden bg-white rounded-xl border border-emerald-200 p-5 shadow-sm space-y-3 text-center">
+      <div class="text-3xl">🙏</div>
+      <h2 class="text-base font-bold text-emerald-800">已收到你的回覆，謝謝！</h2>
+      <p id="doneSummary" class="text-sm text-slate-700"></p>
+      <button id="btnNext" type="button" class="hidden w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-semibold shadow-sm transition"></button>
+      <button id="btnEditAgain" type="button" class="text-sm px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-100">修改回覆</button>
+    </section>
+
+  </main>
+
+  <script>
+/* 資料與排班規則（沒有畫面，可以單獨測試） */
+'use strict';
+const L = (() => {
+  const DEF_ROLES = ['主領', '配唱1', '配唱2', '司琴', '吉他', '貝斯', '鼓', '投影片', '音控', '值日生'];
+  const RANK = { regular: 3, support: 2, training: 1 };
+  const enc = k => String(k).replace(/[%.#$\[\]\/]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+  const dec = k => { try { return decodeURIComponent(k); } catch (e) { return k; } };
+  const arr = v => Array.isArray(v) ? v.filter(x => x != null) : (v && typeof v === 'object' ? Object.values(v) : []);
+  const obj = v => v && typeof v === 'object' ? v : {};
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const clone = x => JSON.parse(JSON.stringify(x));
+
+  /* ---- 月份、日期 ---- */
+  const addMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number), d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const mLabel = ym => Number(ym.split('-')[1]) + ' 月';
+  const dKey = d => { const [m, x] = String(d).split('/').map(Number); return m * 100 + x; };
+  const sortDates = a => [...new Set(a)].sort((x, y) => dKey(x) - dKey(y));
+  function genDates(ym, wd) {
+    const [y, m] = ym.split('-').map(Number), out = [], d = new Date(y, m - 1, 1);
+    for (; d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) if (d.getDay() === Number(wd)) out.push(m + '/' + d.getDate());
+    return out;
+  }
+  const wdOf = (ym, d) => { const [m, x] = d.split('/').map(Number); return '日一二三四五六'[new Date(Number(ym.split('-')[0]), m - 1, x).getDay()] || ''; };
+
+  /* ---- 整理成固定格式 ---- */
+  function normPerson(id, p) {
+    const o = { id, name: String(p.name || ''), roles: arr(p.roles) };
+    const info = arr(p.info).filter(i => i && o.roles.includes(i.role))
+      .map(i => ({ role: i.role, level: i.level || 'regular', note: i.note || '', paused: !!i.paused }))
+      .filter(i => i.level !== 'regular' || i.note || i.paused);
+    if (info.length) o.info = info;
+    if (p.status === 'training' || p.status === 'paused') o.status = p.status;
+    if (typeof p.note === 'string' && p.note.trim()) o.note = p.note.trim();
+    return o;
+  }
+  function normMonth(m) {
+    const o = { open: m.open || 1, dates: arr(m.dates), schedule: {} };
+    if (m.asked) o.asked = m.asked;
+    if (m.published && m.published.at) o.published = { at: m.published.at, sig: m.published.sig || '' };
+    Object.entries(obj(m.schedule)).forEach(([d, day]) => Object.entries(obj(day)).forEach(([r, n]) => { if (n) (o.schedule[d] = o.schedule[d] || {})[r] = n; }));
+    return o;
+  }
+  function normReply(r) {
+    const o = { replied: !!r.replied, availableDates: arr(r.availableDates) };
+    if (r.via) o.via = r.via;
+    if (r.at) o.at = r.at;
+    if (r.asked) o.asked = arr(r.asked);
+    /* 分項目回覆：每一項各有自己的日期；沒有 by 就是全部項目同一份 */
+    const by = arr(r.by).filter(x => x && x.role).map(x => ({ role: x.role, dates: arr(x.dates), asked: arr(x.asked) }));
+    if (by.length) o.by = by;
+    return o;
+  }
+  function norm(s) {
+    const o = { v: 2, month: s.month, weekday: s.weekday == null ? 6 : Number(s.weekday), roles: arr(s.roles), optional: typeof s.optional === 'string' ? s.optional : '', team: typeof s.team === 'string' ? s.team : (arr(s.roles).includes('值日生') ? '值日生' : ''), people: {}, months: {}, replies: {} };
+    if (s.replyKey) o.replyKey = s.replyKey;
+    Object.entries(obj(s.people)).forEach(([id, p]) => { if (p && p.name) o.people[id] = normPerson(id, p); });
+    Object.entries(obj(s.months)).forEach(([k, m]) => { if (/^\d{4}-\d\d$/.test(k) && m) o.months[k] = normMonth(m); });
+    Object.entries(obj(s.replies)).forEach(([k, r]) => { if (/^\d{4}-\d\d~/.test(k) && r) o.replies[k] = normReply(r); });
+    if (!o.months[o.month]) o.months[o.month] = { open: 1, dates: genDates(o.month, o.weekday), schedule: {} };
+    return o;
+  }
+
+  /* ---- 舊版資料（全部月份共用一份）轉成每月一份 ---- */
+  function nearYm(ym, m) { for (const n of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, 6]) { const k = addMonth(ym, n); if (Number(k.split('-')[1]) === m) return k; } return ym; }
+  /* 舊回覆頁送來的回覆沒有月份：依日期放進對的月份（比較新的才採用） */
+  function adopt(s, rp) {
+    const ym = s.month;
+    Object.entries(obj(rp)).forEach(([id, r]) => {
+      if (!r || !r.replied || /^\d{4}-\d\d~/.test(id)) return;
+      const by = {}, ds = arr(r.availableDates);
+      ds.forEach(d => { const k = arr(s.months[ym] && s.months[ym].dates).includes(d) ? ym : nearYm(ym, Number(d.split('/')[0])); (by[k] = by[k] || []).push(d); });
+      if (!ds.length) by[ym] = [];
+      Object.entries(by).forEach(([k, a]) => { const key = k + '~' + id, had = s.replies[key]; if (!had || (r.at || 0) > (had.at || 0)) s.replies[key] = { ...r, availableDates: a }; });
+    });
+    return s;
+  }
+  function migrate(old) {
+    const ym = old.month, s = { month: ym, weekday: old.weekday, roles: arr(old.roles), replyKey: old.replyKey, people: {}, months: {}, replies: {} };
+    s.optional = s.roles.includes('配唱2') ? '配唱2' : '';
+    arr(old.members).forEach(p => { s.people[p.id] = p; });
+    s.months[ym] = { open: 1, dates: arr(old.dates), schedule: {} };
+    Object.entries(obj(old.schedule)).forEach(([d, day]) => {
+      if (!Object.values(obj(day)).some(Boolean)) return;
+      const k = s.months[ym].dates.includes(d) ? ym : nearYm(ym, Number(d.split('/')[0]));
+      const m = s.months[k] = s.months[k] || { open: 1, dates: [], schedule: {} };
+      if (k !== ym) m.dates = sortDates([...m.dates, d]);
+      m.schedule[d] = day;
+    });
+    Object.entries(obj(old.replies)).forEach(([k, r]) => { if (/^\d{4}-\d\d~/.test(k)) s.replies[k] = r; });
+    adopt(s, old.replies);
+    const at = Object.keys(s.replies).filter(k => k.startsWith(ym)).map(k => s.replies[k].at || 0).filter(Boolean);
+    if (at.length) s.months[ym].asked = Math.min(...at);
+    return norm(s);
+  }
+
+  /* ---- 攤平成一格一格，兩個人同時改不同格不會互蓋 ---- */
+  function flat(s) {
+    const f = { v: 2, month: s.month, weekday: s.weekday, roles: s.roles, optional: s.optional, team: s.team };
+    if (s.replyKey) f.replyKey = s.replyKey;
+    Object.values(s.people).forEach(p => { f['people/' + enc(p.id)] = p; });
+    Object.entries(s.months).forEach(([k, m]) => {
+      const b = 'months/' + k + '/';
+      f[b + 'open'] = m.open; f[b + 'dates'] = m.dates;
+      if (m.asked) f[b + 'asked'] = m.asked;
+      if (m.published) f[b + 'published'] = m.published;
+      Object.entries(m.schedule).forEach(([d, day]) => Object.entries(day).forEach(([r, n]) => { if (n) f[b + 'schedule/' + enc(d) + '/' + enc(r)] = n; }));
+    });
+    Object.entries(s.replies).forEach(([k, r]) => { f['replies/' + enc(k)] = r; });
+    return clone(f);
+  }
+  function unflat(f) {
+    const s = { months: {}, people: {}, replies: {} };
+    Object.entries(f).forEach(([k, v]) => {
+      const p = k.split('/').map(dec);
+      if (p[0] === 'people' && p[1]) s.people[p[1]] = v;
+      else if (p[0] === 'replies' && p[1]) s.replies[p[1]] = v;
+      else if (p[0] === 'months' && p[1]) {
+        const m = s.months[p[1]] = s.months[p[1]] || { schedule: {} };
+        if (p[2] === 'schedule') (m.schedule[p[3]] = m.schedule[p[3]] || {})[p[4]] = v; else m[p[2]] = v;
+      } else s[k] = v;
+    });
+    return norm(clone(s));
+  }
+  function diff(a, b) {
+    const o = {};
+    new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { if (!same(a[k], b[k])) o[k] = b[k] === undefined ? null : b[k]; });
+    return o;
+  }
+  const patch = (f, p) => { const o = { ...f }; Object.entries(p).forEach(([k, v]) => { if (v === null) delete o[k]; else o[k] = v; }); return o; };
+  /* 雲端 JSON → { base: 雲端現況, state } ；舊格式會自動轉換 */
+  function fromCloud(data, replies) {
+    const rp = {}; Object.entries(obj(replies)).forEach(([k, r]) => { rp[dec(k)] = r; });
+    const loose = {}; Object.entries(rp).forEach(([k, r]) => { if (!/^\d{4}-\d\d~/.test(k)) loose['replies/' + enc(k)] = r; });
+    if (Number(data.v) === 2) {
+      const months = {}, people = {};
+      Object.entries(obj(data.people)).forEach(([k, p]) => { people[dec(k)] = p; });
+      Object.entries(obj(data.months)).forEach(([k, m]) => {
+        const sc = {}; Object.entries(obj(m.schedule)).forEach(([d, day]) => { sc[dec(d)] = {}; Object.entries(obj(day)).forEach(([r, n]) => { sc[dec(d)][dec(r)] = n; }); });
+        months[k] = { ...m, schedule: sc };
+      });
+      const src = { ...data, people, months, replies: rp }, base = { ...flat(norm(src)), ...loose };
+      return { base, state: norm(adopt(clone(src), rp)) };
+    }
+    const sc = {}; Object.entries(obj(data.schedule)).forEach(([d, day]) => { sc[dec(d)] = {}; Object.entries(obj(day)).forEach(([r, n]) => { sc[dec(d)][dec(r)] = n; }); });
+    const state = migrate({ ...data, schedule: sc, replies: rp }), all = flat(state), base = { ...loose };
+    ['month', 'weekday', 'roles', 'replyKey'].forEach(k => { if (all[k] !== undefined) base[k] = all[k]; });
+    Object.keys(all).forEach(k => { if (k.startsWith('replies/') && rp[dec(k.slice(8))]) base[k] = all[k]; });
+    return { base, state };
+  }
+
+  /* ---- 人的狀況 ---- */
+  const raw = (p, r) => { const i = (p.info || []).find(x => x.role === r); return { level: i ? i.level : 'regular', note: i ? i.note : '', paused: !!(i && i.paused) }; };
+  const eff = (p, r) => { const i = raw(p, r); return { level: p.status === 'training' ? 'training' : i.level, note: i.note, paused: p.status === 'paused' || i.paused }; };
+  const active = p => p.roles.some(r => !eff(p, r).paused);
+  const people = s => Object.values(s.people);
+  const byName = (s, n) => people(s).find(p => p.name === n);
+  const optional = s => s.optional ? s.optional.split('\n') : [];
+  const reply = (s, id, ym) => s.replies[(ym || s.month) + '~' + id];
+  /* 項目名稱去掉尾數：配唱1、配唱2 在回覆時算同一項 */
+  const label = r => r.replace(/\d+$/, '') || r;
+  /* 小組輪值的項目（值日生）：名單裡登記的是小組，不用回覆，自動排班照順序輪流（LIU 12/29 決定） */
+  const teams = s => s.team ? s.team.split('\n') : [];
+  /* 這個人要回覆的項目；空的就是不用回覆（例如小組） */
+  const groups = (s, p) => [...new Set(p.roles.filter(r => !eff(p, r).paused && !teams(s).includes(r)).map(label))];
+  const asks = (s, p) => groups(s, p).length > 0;
+  /* 某一項的回覆 { dates, asked }；這項沒回就是 null */
+  function replyFor(r, role) {
+    if (!r || !r.replied) return null;
+    if (!r.by) return { dates: r.availableDates, asked: r.asked };
+    return r.by.find(x => x.role === role) || r.by.find(x => label(x.role) === label(role)) || null;
+  }
+  /* none 還沒回、ok 可以、no 說不行、part 他只回了別的項目 */
+  function can(s, id, d, role) {
+    if (role && teams(s).includes(role)) return 'ok';
+    const r = reply(s, id), at = x => x.dates.includes(d) ? 'ok' : x.asked && !x.asked.includes(d) ? 'none' : 'no';
+    if (!r || !r.replied) return 'none';
+    if (r.by && role && s.people[id].roles.includes(role)) { const x = replyFor(r, role); return x ? at(x) : 'part'; }
+    if (!r.by) return at({ dates: r.availableDates, asked: r.asked });
+    const l = r.by.map(at); return l.includes('ok') ? 'ok' : l.includes('none') ? 'none' : 'no';
+  }
+  function counts(s, ym) {
+    const c = {}, m = s.months[ym || s.month];
+    m.dates.forEach(d => s.roles.forEach(r => { const n = (m.schedule[d] || {})[r]; if (n) c[n] = (c[n] || 0) + 1; }));
+    return c;
+  }
+
+  /* ---- 一格的問題 ---- */
+  function issues(s, d, r) {
+    const day = s.months[s.month].schedule[d] || {}, n = day[r];
+    if (!n) return optional(s).includes(r) || teams(s).includes(r) ? [] : [{ k: 'bad', t: '缺人' }];
+    const p = byName(s, n), o = [];
+    if (!p) return [{ k: 'bad', t: '不在名單' }];
+    if (p.status === 'paused' || (p.roles.includes(r) && eff(p, r).paused)) o.push({ k: 'bad', t: '暫停中' });
+    const c = can(s, p.id, d, r);
+    if (c === 'no') o.push({ k: 'bad', t: '說不行' });
+    if (c === 'none') o.push({ k: 'warn', t: '未回' });
+    if (c === 'part') o.push({ k: 'warn', t: '這項沒回' });
+    const dup = s.roles.filter(x => x !== r && day[x] === n);
+    if (dup.length) o.push({ k: 'bad', t: '和' + dup.join('、') + '重複' });
+    return o;
+  }
+  /* team：小組項目還有幾格沒選（只提醒，不算缺人） */
+  function summary(s) {
+    const m = s.months[s.month], tm = teams(s); let filled = 0, empty = 0, check = 0, team = 0;
+    m.dates.forEach(d => s.roles.forEach(r => { const i = issues(s, d, r), n = (m.schedule[d] || {})[r]; if (tm.includes(r)) { if (!n) team++; else if (i.length) check++; } else if (n) { filled++; if (i.length) check++; } else if (i.length) empty++; }));
+    return { filled, empty, check, team };
+  }
+
+  /* ---- 自動排班 ---- keep=true 只補空格。同一人同一天只排一項（LIU 12/29 決定）；
+     某項沒人時，會試著把身兼多項的人調過來、原本那項換別人 */
+  function auto(s, keep) {
+    const m = s.months[s.month], opt = optional(s), c = keep ? counts(s) : {}, out = {};
+    m.dates.forEach(d => {
+      const day = out[d] = keep ? { ...(m.schedule[d] || {}) } : {}, fixed = new Set(Object.values(day).filter(Boolean)), at = {};
+      /* 小組：最久沒輪到的先，會接著上個月往下輪 */
+      const last = (r, n) => { let x = ''; const see = (k, e, v) => { const t = k + String(dKey(e)).padStart(4, '0'); if (v === n && t > x && t < s.month + String(dKey(d)).padStart(4, '0')) x = t; }; Object.entries(s.months).forEach(([k, q]) => { if (k < s.month) Object.entries(q.schedule).forEach(([e, y]) => see(k, e, y[r])); }); Object.entries(out).forEach(([e, y]) => see(s.month, e, y[r])); return x; };
+      const cand = r => people(s).filter(p => p.roles.includes(r) && !eff(p, r).paused && !fixed.has(p.name) && !['no', 'part'].includes(can(s, p.id, d, r)))
+        .map(p => ({ n: p.name, tier: can(s, p.id, d, r) === 'ok' ? 2 : 1, lv: RANK[eff(p, r).level] || 3, c: c[p.name] || 0, l: teams(s).includes(r) ? last(r, p.name) : '' }))
+        .sort((a, b) => b.tier - a.tier || b.lv - a.lv || (a.l < b.l ? -1 : a.l > b.l ? 1 : 0) || a.c - b.c);
+      const put = (r, n) => { day[r] = n; at[n] = r; };
+      const place = (r, seen) => {
+        const l = cand(r), free = l.find(x => !at[x.n]);
+        if (free) { put(r, free.n); return true; }
+        for (const x of l) {
+          if (seen.has(x.n)) continue;
+          seen.add(x.n); const from = at[x.n];
+          if (place(from, seen)) { put(r, x.n); return true; }
+        }
+        return false;
+      };
+      s.roles.forEach(r => { if (!day[r] && !opt.includes(r)) place(r, new Set()); });
+      Object.keys(at).forEach(n => { c[n] = (c[n] || 0) + 1; });
+    });
+    return out;
+  }
+  const sig = (s, ym) => { const m = s.months[ym], t = JSON.stringify(m.dates.map(d => s.roles.map(r => (m.schedule[d] || {})[r] || ''))); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); };
+  /* 回覆頁看得到的內容：不含備註、狀況、班表 */
+  const view = s => ({ month: s.month, dates: s.months[s.month].dates, roles: s.roles, people: people(s).filter(p => p.status !== 'paused').map(p => ({ id: p.id, name: p.name, roles: p.roles.filter(r => !eff(p, r).paused && !teams(s).includes(r)) })).filter(p => p.roles.length) });
+
+  return { DEF_ROLES, enc, dec, arr, same, clone, addMonth, mLabel, dKey, sortDates, genDates, wdOf, norm, migrate, flat, unflat, diff, patch, fromCloud, raw, eff, active, people, byName, optional, reply, label, teams, groups, asks, replyFor, can, counts, issues, summary, auto, sig, view };
+})();
+if (typeof module !== 'undefined') module.exports = L;
+</script>
+<script>
+/* 預覽版的假名單 */
+window.DEMO_DATA = () => {
+  const N = '甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申'.split('').map(c => '同工' + c), T = { 13: '第一組', 15: '第二組', 18: '第三組' };
+  Object.entries(T).forEach(([i, n]) => { N[i] = n; });
+  const R = [['主領'], ['主領', '吉他'], ['配唱1', '配唱2'], ['配唱1', '配唱2', '投影片'], ['司琴'], ['司琴', '配唱2'], ['吉他'], ['貝斯'], ['鼓'], ['鼓', '貝斯'], ['投影片'], ['音控'], ['音控', '投影片'], ['值日生'], ['主領'], ['值日生'], ['貝斯', '音控'], ['司琴'], ['值日生']];
+  if (window.DEMO_NAMES) window.DEMO_NAMES.forEach((n, i) => { if (!T[i]) N[i] = n; });
+  const people = {}, replies = {}, D = ['12/5', '12/12', '12/19', '12/26'];
+  N.forEach((n, i) => { people['m' + i] = { id: 'm' + i, name: n, roles: R[i] }; if (!T[i]) replies['2026-12~m' + i] = { replied: true, availableDates: D.filter((d, j) => (i + j) % 4 !== 0), asked: D, via: 'online', at: Date.UTC(2026, 10, 25, 3) }; });
+  people.m5.status = 'training'; people.m17.status = 'paused'; people.m17.note = '休息一季';
+  people.m1.info = [{ role: '吉他', level: 'support', note: '可連兩週', paused: false }];
+  const s = L.norm({ month: '2026-12', weekday: 6, roles: L.DEF_ROLES, optional: '配唱2', people, replies, replyKey: 'demo', months: { '2026-12': { open: 1, dates: D, asked: Date.UTC(2026, 10, 24, 3) } } });
+  s.months['2026-12'].schedule = L.auto(s, false);
+  s.months['2026-12'].published = { at: Date.UTC(2026, 10, 29, 3), sig: L.sig(s, '2026-12') };
+  return s;
+};
+</script>
+<script>
+window.DEMO_REPLY = true;
+window.DEMO_ASK = (() => { let S = window.DEMO_DATA(); S.month = '2027-01'; S.months['2027-01'] = { open: 1, dates: L.genDates('2027-01', 6), schedule: {} }; return async m => { if (m.t === 'save') Object.entries(m.payload).forEach(([k, r]) => { S.replies[L.dec(k)] = r; }); return { area: { view: L.view(S), replies: S.replies } }; }; })();
+</script>
+<script>
+    // 只讀寫「回覆區」：/r/<回覆密碼>，密碼在回覆連結 # 後面（程式碼裡不含任何資料位置）
+    const DB_BASE = 'https://church-ministry-schedule-default-rtdb.asia-southeast1.firebasedatabase.app';
+    const LAST_MEMBER_KEY = 'church_reply_last_member_v1';
+    const REPLY_KEY_STORE = 'church_reply_key_v1';
+    function keyFromText(text) {
+      const m = String(text || '').match(/[#&?]k=([A-Za-z0-9_-]{20,})/);
+      return m ? m[1] : '';
+    }
+    let replyKey = keyFromText(location.hash);
+    try {
+      if (replyKey) localStorage.setItem(REPLY_KEY_STORE, replyKey);
+      else replyKey = localStorage.getItem(REPLY_KEY_STORE) || '';
+    } catch (e) {}
+    if (replyKey) document.getElementById('guideLink').href = 'guide.html#k=' + replyKey;
+    const AREA_URL = `${DB_BASE}/r/${replyKey}`;
+    const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
+
+    // Firebase key 編碼（需與主頁相同）
+    const encKey = k => String(k).replace(/[%.#$\[\]\/]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+    const decKey = k => { try { return decodeURIComponent(k); } catch (e) { return k; } };
+    const toArr = v => Array.isArray(v) ? v.filter(x => x != null) : (v && typeof v === 'object' ? Object.values(v) : []);
+
+    let data = { month: '', dates: [], roles: [], members: [], replies: {} };
+    let selected = new Set();
+    let currentId = '';
+    let picked = new Set(); // 這次要回覆的項目
+
+    const $ = id => document.getElementById(id);
+
+    function dateLabel(d) {
+      const [y] = String(data.month || '').split('-').map(Number);
+      const m = String(d).match(/^(\d{1,2})[\/.\-](\d{1,2})$/);
+      if (!m || !y) return d;
+      const dt = new Date(y, Number(m[1]) - 1, Number(m[2]));
+      return `${d}（${WEEKDAY[dt.getDay()]}）`;
+    }
+
+    function monthLabel() {
+      const [, m] = String(data.month || '').split('-').map(Number);
+      return m ? `${m}月` : '本月';
+    }
+
+    // 預覽版：不連資料庫，向外層的管理頁要假名單
+    const DEMO = window.DEMO_REPLY === true;
+    const ask = window.DEMO_ASK || (msg => new Promise(ok => { const f = e => { if (e.source === parent) { removeEventListener('message', f); ok(e.data); } }; addEventListener('message', f); parent.postMessage(msg, '*'); }));
+    // 每個月的回覆分開存，換月不會混在一起
+    const replyId = id => data.month + '~' + id;
+
+    // 分項目回覆：by 是每一項各自的日期；沒有 by 就是全部項目同一份
+    const label = r => r.replace(/\d+$/, '') || r;
+    const normReply = r => {
+      const o = { replied: !!(r && r.replied), availableDates: toArr(r && r.availableDates), asked: toArr(r && r.asked) };
+      const by = toArr(r && r.by).filter(x => x && x.role).map(x => ({ role: x.role, dates: toArr(x.dates), asked: toArr(x.asked) }));
+      if (by.length) o.by = by;
+      return o;
+    };
+    const member = () => data.members.find(m => m.id === currentId);
+    const groups = m => [...new Set(m.roles.map(label))];
+    function replyOf(group) {
+      const rep = data.replies[replyId(currentId)];
+      if (!rep || !rep.replied) return null;
+      if (!rep.by) return { dates: rep.availableDates, asked: rep.asked };
+      return rep.by.find(x => label(x.role) === group) || null;
+    }
+
+    async function load() {
+      if (!replyKey && !DEMO) {
+        showError('請使用 LINE 群組裡的「回覆連結」開啟這個頁面。');
+        return;
+      }
+      try {
+        let area;
+        if (DEMO) area = (await ask({ t: 'load' })).area;
+        else {
+          const res = await fetch(AREA_URL + '.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          area = await res.json();
+        }
+        const raw = area && area.view;
+        if (!raw || !raw.people) {
+          showError('這個回覆連結找不到資料，請向排班同工索取最新的回覆連結。');
+          return;
+        }
+        data.month = raw.month || '';
+        data.dates = toArr(raw.dates);
+        data.roles = toArr(raw.roles);
+        // 名單已由排班頁整理好：暫停的同工與項目不會出現在這裡
+        data.members = toArr(raw.people).map(m => ({ ...m, roles: toArr(m.roles) })).filter(m => m.roles.length > 0);
+        raw.replies = area.replies || {};
+        data.replies = {};
+        Object.entries(raw.replies || {}).forEach(([id, r]) => {
+          data.replies[decKey(id)] = normReply(r);
+        });
+        render();
+      } catch (e) {
+        showError('讀取失敗，請確認網路後重新整理頁面。');
+      }
+    }
+
+    function showError(msg) {
+      $('loadingBox').classList.add('hidden');
+      $('errorBox').textContent = msg;
+      $('errorBox').classList.remove('hidden');
+    }
+
+    function render() {
+      $('loadingBox').classList.add('hidden');
+      $('formBox').classList.remove('hidden');
+      $('pageTitle').textContent = `【${monthLabel()}】服事時間回覆`;
+      document.title = `${monthLabel()}服事時間回覆`;
+
+      // 依工作分類順序排列，名字後面標出負責的服事
+      const roleIdx = r => { const i = data.roles.indexOf(r); return i < 0 ? 999 : i; };
+      const sorted = [...data.members].sort((a, b) => {
+        const ra = Math.min(...a.roles.map(roleIdx), 999);
+        const rb = Math.min(...b.roles.map(roleIdx), 999);
+        return ra - rb || a.name.localeCompare(b.name, 'zh-Hant');
+      });
+      const sel = $('memberSelect');
+      sel.innerHTML = '<option value="">— 請選擇你的名字 —</option>';
+      sorted.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        const shown = groups(m);
+        opt.textContent = shown.length ? `${m.name}（${shown.join('、')}）` : m.name;
+        sel.appendChild(opt);
+      });
+
+      if (data.dates.length === 0) {
+        $('datesGrid').innerHTML = '<p class="col-span-2 text-sm text-rose-600">本月尚未設定服事日期，請洽排班同工。</p>';
+      }
+
+      let last = '';
+      try { last = localStorage.getItem(LAST_MEMBER_KEY) || ''; } catch (e) {}
+      if (last && data.members.some(m => m.id === last)) {
+        sel.value = last;
+        chooseMember(last);
+      }
+    }
+
+    function renderDates() {
+      const grid = $('datesGrid');
+      if (data.dates.length === 0) return;
+      grid.innerHTML = '';
+      data.dates.forEach(d => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'date-btn flex items-center justify-between gap-2 px-3 py-3 rounded-xl border border-slate-300 bg-white text-base font-semibold transition';
+        btn.setAttribute('aria-pressed', selected.has(d) ? 'true' : 'false');
+        btn.innerHTML = `<span></span><span class="mark">✓</span>`;
+        btn.firstChild.textContent = dateLabel(d);
+        btn.addEventListener('click', () => {
+          if (selected.has(d)) selected.delete(d); else selected.add(d);
+          btn.setAttribute('aria-pressed', selected.has(d) ? 'true' : 'false');
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderRoles() {
+      const gs = groups(member());
+      $('rolesCard').classList.toggle('hidden', gs.length < 2);
+      $('datesTitle').textContent = `${gs.length < 2 ? 2 : 3}. 哪幾天可以服事？`;
+      const list = $('rolesList');
+      list.innerHTML = '';
+      gs.forEach(g => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'role-btn';
+        btn.setAttribute('aria-pressed', picked.has(g) ? 'true' : 'false');
+        btn.textContent = g;
+        if (replyOf(g)) { const s = document.createElement('small'); s.textContent = '已回'; btn.appendChild(s); }
+        btn.addEventListener('click', () => {
+          if (picked.has(g)) picked.delete(g);
+          else { picked.add(g); if (picked.size === 1) loadDates(g); }
+          renderRoles();
+          updateForm();
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function loadDates(g) {
+      const rep = replyOf(g);
+      selected = new Set(rep ? rep.dates.filter(d => data.dates.includes(d)) : []);
+    }
+
+    // 選好項目才能勾日期
+    function updateForm() {
+      const ok = picked.size > 0;
+      const done = [...picked].filter(replyOf);
+      const note = $('prevReplyNote');
+      const many = groups(member()).length > 1;
+      note.textContent = `${many ? done.join('、') : '你'}已經回覆過，可以修改後重新送出。`;
+      note.classList.toggle('hidden', !done.length);
+      $('datesCard').classList.toggle('opacity-40', !ok);
+      $('datesCard').classList.toggle('pointer-events-none', !ok);
+      $('btnSubmit').disabled = !ok;
+      renderDates();
+    }
+
+    function chooseMember(id, group) {
+      currentId = id;
+      picked = new Set();
+      selected = new Set();
+      const card = $('datesCard');
+      const note = $('prevReplyNote');
+      if (!id) {
+        card.classList.add('opacity-40', 'pointer-events-none');
+        $('btnSubmit').disabled = true;
+        note.classList.add('hidden');
+        $('rolesCard').classList.add('hidden');
+        renderDates();
+        return;
+      }
+      const gs = groups(member());
+      if (gs.length === 1) group = gs[0];
+      if (group) { picked.add(group); loadDates(group); }
+      renderRoles();
+      updateForm();
+    }
+
+    // 送出前再讀一次最新的回覆，才不會蓋掉另一項
+    async function latest() {
+      const k = replyId(currentId);
+      if (DEMO) return normReply((await ask({ t: 'load' })).area.replies[k]);
+      const res = await fetch(`${AREA_URL}/replies/${encodeURIComponent(encKey(k))}.json`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return normReply(await res.json());
+    }
+
+    async function submit() {
+      if (!currentId || !picked.size) return;
+      const btn = $('btnSubmit');
+      btn.disabled = true;
+      btn.textContent = '送出中…';
+      const available = data.dates.filter(d => selected.has(d));
+      const m = member(), gs = groups(m), now = [...picked];
+      const payload = {};
+      const record = { replied: true, availableDates: available, asked: data.dates, via: 'online', at: Date.now() };
+      try {
+        if (gs.length > 1) {
+          data.replies[replyId(currentId)] = await latest();
+          record.by = m.roles.map(role => {
+            if (picked.has(label(role))) return { role, dates: available, asked: data.dates };
+            const old = replyOf(label(role));
+            return old && { role, dates: old.dates, asked: old.asked.length ? old.asked : data.dates };
+          }).filter(Boolean);
+          record.availableDates = data.dates.filter(d => record.by.some(x => x.dates.includes(d)));
+        }
+        payload[encKey(replyId(currentId))] = record;
+        if (DEMO) await ask({ t: 'save', payload });
+        else {
+          const res = await fetch(AREA_URL + '/replies.json', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+        }
+        try { localStorage.setItem(LAST_MEMBER_KEY, currentId); } catch (e) {}
+        data.replies[replyId(currentId)] = normReply(record);
+        const who = m.name + (gs.length > 1 ? `（${now.join('、')}）` : '');
+        $('doneSummary').textContent = available.length
+          ? `${who}：${available.map(dateLabel).join('、')} 可以服事`
+          : `${who}：${monthLabel()}都不方便`;
+        const rest = gs.filter(g => !replyOf(g));
+        $('btnNext').classList.toggle('hidden', !rest.length);
+        $('btnNext').textContent = rest.length ? `繼續回覆「${rest[0]}」` : '';
+        $('btnNext').onclick = () => openForm(rest[0]);
+        $('formBox').classList.add('hidden');
+        $('errorBox').classList.add('hidden');
+        $('doneBox').classList.remove('hidden');
+        $('guideLink').classList.add('hidden');
+        window.scrollTo(0, 0);
+      } catch (e) {
+        $('errorBox').textContent = '送出失敗，請確認網路後再按一次「送出回覆」。';
+        $('errorBox').classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '送出回覆';
+      }
+    }
+
+    $('memberSelect').addEventListener('change', e => chooseMember(e.target.value));
+    $('btnAll').addEventListener('click', () => { selected = new Set(data.dates); renderDates(); });
+    $('btnNone').addEventListener('click', () => { selected = new Set(); renderDates(); });
+    $('btnSubmit').addEventListener('click', submit);
+    function openForm(group) {
+      $('doneBox').classList.add('hidden');
+      $('guideLink').classList.remove('hidden');
+      $('errorBox').classList.add('hidden');
+      $('formBox').classList.remove('hidden');
+      chooseMember(currentId, group);
+    }
+    $('btnEditAgain').addEventListener('click', () => openForm(picked.size === 1 ? [...picked][0] : ''));
+
+    load();
+  </script>
+<script>
+/* 互動教學：在真的畫面上一步一步帶著按。STEPS = [{ s:選擇器, t:提示, v?:下拉要選的值, b?:進入前要做的事, say?:只顯示說明 }] */
+'use strict';
+const COACH = (steps, end) => {
+  const css = document.createElement('style');
+  css.textContent = `#co{position:sticky;top:0;flex:none;z-index:60;background:#00493f;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;font:700 21px/1.45 "Noto Sans TC",system-ui,-apple-system,sans-serif}
+#co .in2{max-width:680px;margin:auto}#co small{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:400;margin-bottom:4px}#co small i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}#co small b{display:block;height:100%;background:#ffd66b}
+#co small a{color:#fff;min-height:32px;display:inline-flex;align-items:center;padding:0 4px}#co p{margin:0;min-height:58px;display:flex;align-items:center}#co.no p{animation:cono .35s}#co em{font-style:normal;color:#ffd66b}
+@keyframes cono{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+#cr{position:fixed;z-index:59;border:5px solid #f0531f;border-radius:18px;pointer-events:none;box-sizing:border-box;box-shadow:0 0 0 4px rgba(240,83,31,.3);animation:copu 1.2s ease-in-out infinite}@keyframes copu{50%{box-shadow:0 0 0 14px rgba(240,83,31,.12)}}
+#ce{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;background:#e6f2f0;color:#17211f;overflow:auto;font:18px/1.6 "Noto Sans TC",system-ui,-apple-system,sans-serif}#ce>div{max-width:480px;min-height:100%;margin:auto;padding:32px 20px;display:flex;flex-direction:column;justify-content:center}#ce h1{font-weight:700;font-size:30px;line-height:1.4;margin:0 0 12px}#ce p{margin:0 0 14px}
+#ce .b{display:flex;align-items:center;justify-content:center;min-height:60px;border-radius:16px;font:700 20px/1.4 "Noto Sans TC",system-ui,sans-serif;text-decoration:none;border:2px solid #00695f;color:#00695f;background:#fff;margin-top:12px;width:100%;cursor:pointer}#ce .b.go{background:#00695f;color:#fff}
+#ce .chat{background:#8cabd8;border-radius:16px;padding:16px;margin:8px 0 16px}#ce .chat div{background:#fff;border-radius:16px;padding:12px 14px;font-size:17px}#ce .lk{color:#1558b0;text-decoration:underline;font:700 18px/1.4 sans-serif;background:none;border:5px solid #f0531f;border-radius:14px;padding:10px 12px;min-height:48px;cursor:pointer;margin-top:6px}
+#demo,#toast,#guideLink{display:none!important}#shade{top:var(--co,0)!important}`;
+  document.head.appendChild(css);
+  const co = document.createElement('div'), ring = document.createElement('div'); co.id = 'co'; ring.id = 'cr'; co.setAttribute('role', 'status'); document.body.prepend(co); document.body.appendChild(ring); ring.style.display = 'none';
+  let i = -1, cur = null, card = null;
+  const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const find = () => cur && [...document.querySelectorAll(cur.s)].find(vis);
+  const overlay = h => { if (card) card.remove(); card = null; if (!h) return; card = document.createElement('div'); card.id = 'ce'; card.innerHTML = '<div>' + h + '</div>'; document.body.appendChild(card); };
+  const place = () => { const e = !card && find(); if (!e) { ring.style.display = 'none'; return; } const r = e.getBoundingClientRect(), p = 6; Object.assign(ring.style, { display: 'block', left: Math.max(2, r.left - p) + 'px', top: r.top - p + 'px', width: Math.min(innerWidth - Math.max(2, r.left - p) - 2, r.width + 2 * p) + 'px', height: r.height + 2 * p + 'px' }); };
+  const loop = () => { place(); requestAnimationFrame(loop); };
+  const show = () => {
+    const e = find(); if (!e) return setTimeout(show, 60);
+    e.scrollIntoView({ block: 'center', inline: 'center' });
+  };
+  function next() {
+    i++; cur = null;
+    if (i >= steps.length) { co.style.display = 'none'; ring.style.display = 'none'; document.documentElement.style.setProperty('--co', '0px'); overlay(end); return; }
+    const s = steps[i];
+    if (s.b) s.b();
+    if (s.say) { overlay(s.say); return; }
+    overlay('');
+    const n = steps.filter(x => x.s).length, k = steps.slice(0, i + 1).filter(x => x.s).length;
+    co.innerHTML = `<div class="in2"><small><span>練習 ${k}／${n}</span><i><b style="width:${k / n * 100}%"></b></i><a href="learn.html">離開</a></small><p><span>${s.t}</span></p></div>`;
+    document.documentElement.style.setProperty('--co', co.offsetHeight + 'px');
+    cur = s; setTimeout(show, 60);
+  }
+  const nope = () => { co.classList.remove('no'); void co.offsetWidth; co.classList.add('no'); };
+  document.addEventListener('click', e => {
+    if (e.target.closest('#co a')) return;
+    if (card) { if (e.target.closest('[data-next]')) { e.preventDefault(); next(); } return; }
+    if (!cur) { e.preventDefault(); e.stopPropagation(); return; }
+    const t = find();
+    if (!t || !t.contains(e.target)) { e.preventDefault(); e.stopPropagation(); nope(); return; }
+    if (cur.v) return; // 下拉選單等 change
+    cur = null; setTimeout(next, 0);
+  }, true);
+  document.addEventListener('change', e => { if (!cur || !cur.v || e.target !== find()) return; if (e.target.value !== cur.v) { e.stopPropagation(); e.target.value = ''; nope(); return; } cur = null; setTimeout(next, 0); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } }, true);
+  window.__coach = { get i() { return i; }, get step() { return cur; }, find, get card() { return !!card; } };
+  next(); loop();
+};
+</script>
+<script>
+window.addEventListener('load', () => {
+  const go = () => {
+    if (document.getElementById('formBox').classList.contains('hidden')) return setTimeout(go, 50);
+    COACH([
+      { say: '<h1>練習：回覆服事時間</h1><p>這是練習，<b>按錯也沒關係</b>，不會傳給任何人。</p><p>假裝你是「阿良」，在 LINE 群組收到這則訊息。請按藍色的連結：</p><div class="chat"><div>平安！要開始安排【1月】的教會服事表囉 🙏<br><button class="lk" data-next>👉 https://…（按這裡）</button></div></div>' },
+      { s: '#memberSelect', v: 'm12', t: '按這裡，在名單裡選「<em>阿良</em>」' },
+      { s: '.role-btn', t: '先回覆音控。按「<em>音控</em>」' },
+      { s: '.date-btn:nth-child(2)', t: '1/9 可以來。按一下「<em>1/9</em>」' },
+      { s: '.date-btn:nth-child(4)', t: '變黑色打勾＝選到了。再按「<em>1/23</em>」' },
+      { s: '#btnSubmit', t: '選好了，按「<em>送出回覆</em>」' },
+      { s: '#btnNext', t: '音控送出了！阿良還有投影片，按「<em>繼續回覆</em>」' },
+      { s: '#btnNone', t: '投影片整個月都沒空，按「<em>都不行</em>」' },
+      { s: '#btnSubmit', t: '都不行也要按「<em>送出回覆</em>」，別人才知道' },
+      { say: '<h1>🙏 看到「已收到你的回覆，謝謝！」就完成了</h1><p>真的回覆時，看到這句話就可以關掉畫面。</p><button class="b go" data-next>知道了</button>' }
+    ], '<h1>你已經會了！</h1><p>下次收到群組的連結，照剛剛的方式做就好。</p><p><b>想改日期？</b>再點一次同一個連結，重新填、重新送出。</p><p><b>只有一項服事？</b>不會出現選音控那一步，更快。</p><a class="b" href="practice.html">再練習一次</a><a class="b" href="learn.html">回教學首頁</a>');
+  };
+  go();
+});
+</script>
+</body>
+</html>

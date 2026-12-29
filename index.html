@@ -59,11 +59,11 @@ textarea{line-height:1.5;resize:vertical}
 .big{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.big .chip{justify-content:space-between;min-height:56px}
 .chk::after{content:"✓";visibility:hidden}.chk.on::after{visibility:visible}
 .rolebox{border-top:1px solid var(--line);padding:12px 0}.rolebox b{display:block;margin-bottom:4px}.rolebox>div{display:flex;gap:8px}.rolebox select{flex:0 0 8.5em;width:auto}.rolebox .inp{margin:0}
-#toast{position:fixed;left:16px;right:16px;bottom:calc(152px + env(safe-area-inset-bottom));z-index:20;margin:auto;max-width:480px;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 4px 4px 16px;display:flex;align-items:center;min-height:48px}#toast span{flex:1;padding:8px 12px 8px 0}#toast button{min-height:44px;padding:0 16px;font-weight:700;text-decoration:underline}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(152px + env(safe-area-inset-bottom));z-index:26;margin:auto;max-width:480px;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 4px 4px 16px;display:flex;align-items:center;min-height:48px}#toast span{flex:1;padding:8px 12px 8px 0}#toast button{min-height:44px;padding:0 16px;font-weight:700;text-decoration:underline}
 .pic{width:100%;height:auto;display:block;border:1px solid var(--line)}.picw{overflow-x:auto}
 .note{background:var(--soft);border-radius:12px;padding:12px 16px;margin:0 0 16px}.note.bad{background:var(--badbg);color:var(--ink)}
 #lock{position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;background:var(--bg);display:grid;place-items:center;padding:24px}#lock>div{max-width:380px;width:100%}#lock .btn{width:100%;margin-top:12px}
-#frame{position:fixed;top:0;right:0;bottom:0;left:0;z-index:25;background:#f8fafc;display:flex;flex-direction:column}#frame iframe{flex:1;border:0;width:100%}#frame div{display:flex;align-items:center;gap:8px;padding:4px 16px;background:var(--warnbg);color:var(--warn);font-size:14px;font-weight:700}#frame span{flex:1}#frame button{min-height:44px;padding:0 12px;border:1px solid;border-radius:8px}
+#frame{position:fixed;top:0;right:0;bottom:0;left:0;z-index:25;background:#f8fafc;display:flex;flex-direction:column}#frame iframe{flex:1;border:0;width:100%}#frame div{display:flex;align-items:center;gap:8px;padding:4px 16px;background:var(--warnbg);color:var(--warn);font-size:14px;font-weight:700}#frame span{flex:1}#frame.g>div{background:var(--bg);color:var(--ink);font-size:16px;border-bottom:1px solid var(--line);padding-top:calc(4px + env(safe-area-inset-top))}#frame.g button{border-color:var(--line)}#frame button{min-height:44px;padding:0 12px;border:1px solid;border-radius:8px}
 .mv{width:48px;height:48px;border:1px solid var(--line);border-radius:12px;flex:none}.mv:disabled{opacity:.3}
 </style>
 </head>
@@ -124,10 +124,13 @@ const L = (() => {
     if (r.via) o.via = r.via;
     if (r.at) o.at = r.at;
     if (r.asked) o.asked = arr(r.asked);
+    /* 分項目回覆：每一項各有自己的日期；沒有 by 就是全部項目同一份 */
+    const by = arr(r.by).filter(x => x && x.role).map(x => ({ role: x.role, dates: arr(x.dates), asked: arr(x.asked) }));
+    if (by.length) o.by = by;
     return o;
   }
   function norm(s) {
-    const o = { v: 2, month: s.month, weekday: s.weekday == null ? 6 : Number(s.weekday), roles: arr(s.roles), optional: typeof s.optional === 'string' ? s.optional : '', people: {}, months: {}, replies: {} };
+    const o = { v: 2, month: s.month, weekday: s.weekday == null ? 6 : Number(s.weekday), roles: arr(s.roles), optional: typeof s.optional === 'string' ? s.optional : '', team: typeof s.team === 'string' ? s.team : (arr(s.roles).includes('值日生') ? '值日生' : ''), people: {}, months: {}, replies: {} };
     if (s.replyKey) o.replyKey = s.replyKey;
     Object.entries(obj(s.people)).forEach(([id, p]) => { if (p && p.name) o.people[id] = normPerson(id, p); });
     Object.entries(obj(s.months)).forEach(([k, m]) => { if (/^\d{4}-\d\d$/.test(k) && m) o.months[k] = normMonth(m); });
@@ -171,7 +174,7 @@ const L = (() => {
 
   /* ---- 攤平成一格一格，兩個人同時改不同格不會互蓋 ---- */
   function flat(s) {
-    const f = { v: 2, month: s.month, weekday: s.weekday, roles: s.roles, optional: s.optional };
+    const f = { v: 2, month: s.month, weekday: s.weekday, roles: s.roles, optional: s.optional, team: s.team };
     if (s.replyKey) f.replyKey = s.replyKey;
     Object.values(s.people).forEach(p => { f['people/' + enc(p.id)] = p; });
     Object.entries(s.months).forEach(([k, m]) => {
@@ -232,12 +235,27 @@ const L = (() => {
   const byName = (s, n) => people(s).find(p => p.name === n);
   const optional = s => s.optional ? s.optional.split('\n') : [];
   const reply = (s, id, ym) => s.replies[(ym || s.month) + '~' + id];
-  /* none 還沒回、ok 可以、no 說不行 */
-  function can(s, id, d, ym) {
-    const r = reply(s, id, ym);
+  /* 項目名稱去掉尾數：配唱1、配唱2 在回覆時算同一項 */
+  const label = r => r.replace(/\d+$/, '') || r;
+  /* 小組輪值的項目（值日生）：名單裡登記的是小組，不用回覆，自動排班照順序輪流（LIU 12/29 決定） */
+  const teams = s => s.team ? s.team.split('\n') : [];
+  /* 這個人要回覆的項目；空的就是不用回覆（例如小組） */
+  const groups = (s, p) => [...new Set(p.roles.filter(r => !eff(p, r).paused && !teams(s).includes(r)).map(label))];
+  const asks = (s, p) => groups(s, p).length > 0;
+  /* 某一項的回覆 { dates, asked }；這項沒回就是 null */
+  function replyFor(r, role) {
+    if (!r || !r.replied) return null;
+    if (!r.by) return { dates: r.availableDates, asked: r.asked };
+    return r.by.find(x => x.role === role) || r.by.find(x => label(x.role) === label(role)) || null;
+  }
+  /* none 還沒回、ok 可以、no 說不行、part 他只回了別的項目 */
+  function can(s, id, d, role) {
+    if (role && teams(s).includes(role)) return 'ok';
+    const r = reply(s, id), at = x => x.dates.includes(d) ? 'ok' : x.asked && !x.asked.includes(d) ? 'none' : 'no';
     if (!r || !r.replied) return 'none';
-    if (r.availableDates.includes(d)) return 'ok';
-    return r.asked && !r.asked.includes(d) ? 'none' : 'no';
+    if (r.by && role && s.people[id].roles.includes(role)) { const x = replyFor(r, role); return x ? at(x) : 'part'; }
+    if (!r.by) return at({ dates: r.availableDates, asked: r.asked });
+    const l = r.by.map(at); return l.includes('ok') ? 'ok' : l.includes('none') ? 'none' : 'no';
   }
   function counts(s, ym) {
     const c = {}, m = s.months[ym || s.month];
@@ -248,21 +266,23 @@ const L = (() => {
   /* ---- 一格的問題 ---- */
   function issues(s, d, r) {
     const day = s.months[s.month].schedule[d] || {}, n = day[r];
-    if (!n) return optional(s).includes(r) ? [] : [{ k: 'bad', t: '缺人' }];
+    if (!n) return optional(s).includes(r) || teams(s).includes(r) ? [] : [{ k: 'bad', t: '缺人' }];
     const p = byName(s, n), o = [];
     if (!p) return [{ k: 'bad', t: '不在名單' }];
     if (p.status === 'paused' || (p.roles.includes(r) && eff(p, r).paused)) o.push({ k: 'bad', t: '暫停中' });
-    const c = can(s, p.id, d);
+    const c = can(s, p.id, d, r);
     if (c === 'no') o.push({ k: 'bad', t: '說不行' });
     if (c === 'none') o.push({ k: 'warn', t: '未回' });
+    if (c === 'part') o.push({ k: 'warn', t: '這項沒回' });
     const dup = s.roles.filter(x => x !== r && day[x] === n);
     if (dup.length) o.push({ k: 'bad', t: '和' + dup.join('、') + '重複' });
     return o;
   }
+  /* team：小組項目還有幾格沒選（只提醒，不算缺人） */
   function summary(s) {
-    const m = s.months[s.month]; let filled = 0, empty = 0, check = 0;
-    m.dates.forEach(d => s.roles.forEach(r => { const i = issues(s, d, r), n = (m.schedule[d] || {})[r]; if (n) { filled++; if (i.length) check++; } else if (i.length) empty++; }));
-    return { filled, empty, check };
+    const m = s.months[s.month], tm = teams(s); let filled = 0, empty = 0, check = 0, team = 0;
+    m.dates.forEach(d => s.roles.forEach(r => { const i = issues(s, d, r), n = (m.schedule[d] || {})[r]; if (tm.includes(r)) { if (!n) team++; else if (i.length) check++; } else if (n) { filled++; if (i.length) check++; } else if (i.length) empty++; }));
+    return { filled, empty, check, team };
   }
 
   /* ---- 自動排班 ---- keep=true 只補空格。同一人同一天只排一項（LIU 12/29 決定）；
@@ -271,9 +291,11 @@ const L = (() => {
     const m = s.months[s.month], opt = optional(s), c = keep ? counts(s) : {}, out = {};
     m.dates.forEach(d => {
       const day = out[d] = keep ? { ...(m.schedule[d] || {}) } : {}, fixed = new Set(Object.values(day).filter(Boolean)), at = {};
-      const cand = r => people(s).filter(p => p.roles.includes(r) && !eff(p, r).paused && !fixed.has(p.name) && can(s, p.id, d) !== 'no')
-        .map(p => ({ n: p.name, tier: can(s, p.id, d) === 'ok' ? 2 : 1, lv: RANK[eff(p, r).level] || 3, c: c[p.name] || 0 }))
-        .sort((a, b) => b.tier - a.tier || b.lv - a.lv || a.c - b.c);
+      /* 小組：最久沒輪到的先，會接著上個月往下輪 */
+      const last = (r, n) => { let x = ''; const see = (k, e, v) => { const t = k + String(dKey(e)).padStart(4, '0'); if (v === n && t > x && t < s.month + String(dKey(d)).padStart(4, '0')) x = t; }; Object.entries(s.months).forEach(([k, q]) => { if (k < s.month) Object.entries(q.schedule).forEach(([e, y]) => see(k, e, y[r])); }); Object.entries(out).forEach(([e, y]) => see(s.month, e, y[r])); return x; };
+      const cand = r => people(s).filter(p => p.roles.includes(r) && !eff(p, r).paused && !fixed.has(p.name) && !['no', 'part'].includes(can(s, p.id, d, r)))
+        .map(p => ({ n: p.name, tier: can(s, p.id, d, r) === 'ok' ? 2 : 1, lv: RANK[eff(p, r).level] || 3, c: c[p.name] || 0, l: teams(s).includes(r) ? last(r, p.name) : '' }))
+        .sort((a, b) => b.tier - a.tier || b.lv - a.lv || (a.l < b.l ? -1 : a.l > b.l ? 1 : 0) || a.c - b.c);
       const put = (r, n) => { day[r] = n; at[n] = r; };
       const place = (r, seen) => {
         const l = cand(r), free = l.find(x => !at[x.n]);
@@ -292,9 +314,9 @@ const L = (() => {
   }
   const sig = (s, ym) => { const m = s.months[ym], t = JSON.stringify(m.dates.map(d => s.roles.map(r => (m.schedule[d] || {})[r] || ''))); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); };
   /* 回覆頁看得到的內容：不含備註、狀況、班表 */
-  const view = s => ({ month: s.month, dates: s.months[s.month].dates, roles: s.roles, people: people(s).filter(p => p.status !== 'paused').map(p => ({ id: p.id, name: p.name, roles: p.roles.filter(r => !eff(p, r).paused) })).filter(p => p.roles.length) });
+  const view = s => ({ month: s.month, dates: s.months[s.month].dates, roles: s.roles, people: people(s).filter(p => p.status !== 'paused').map(p => ({ id: p.id, name: p.name, roles: p.roles.filter(r => !eff(p, r).paused && !teams(s).includes(r)) })).filter(p => p.roles.length) });
 
-  return { DEF_ROLES, enc, dec, arr, same, clone, addMonth, mLabel, dKey, sortDates, genDates, wdOf, norm, migrate, flat, unflat, diff, patch, fromCloud, raw, eff, active, people, byName, optional, reply, can, counts, issues, summary, auto, sig, view };
+  return { DEF_ROLES, enc, dec, arr, same, clone, addMonth, mLabel, dKey, sortDates, genDates, wdOf, norm, migrate, flat, unflat, diff, patch, fromCloud, raw, eff, active, people, byName, optional, reply, label, teams, groups, asks, replyFor, can, counts, issues, summary, auto, sig, view };
 })();
 if (typeof module !== 'undefined') module.exports = L;
 </script>
@@ -417,11 +439,12 @@ async function copy(t, m) {
 }
 const site = () => new URL('./', location.href.split('#')[0]).href;
 const replyUrl = () => DEMO ? 'https://（正式版會放回覆連結）' : site() + 'reply.html#k=' + (S.replyKey || '');
-const askText = () => `平安！要開始安排【${L.mLabel(S.month).replace(' ', '')}】的教會服事表囉 🙏\n服事日期：\n${cur().dates.map(d => '・' + d).join('\n')}\n\n請點下面的連結，選自己的名字、勾選「可以」服事的日期後送出：\n👉 ${replyUrl()}\n\n麻煩抽空回覆`;
+const askText = () => `平安！要開始安排【${L.mLabel(S.month).replace(' ', '')}】的教會服事表囉 🙏\n服事日期：\n${cur().dates.map(d => '・' + d).join('\n')}\n\n請點下面的連結，選自己的名字和服事項目，勾選「可以」服事的日期後送出：\n👉 ${replyUrl()}\n\n麻煩抽空回覆`;
 
 /* ================= 畫面 ================= */
+const teamLeft = sm => sm.team ? `${L.teams(S).filter(r => S.roles.includes(r)).join('、')}還有 ${sm.team} 天沒選` : '';
 function step() {
-  const m = cur(), act = L.people(S).filter(L.active), rep = act.filter(p => (L.reply(S, p.id) || {}).replied).length, sm = L.summary(S);
+  const m = cur(), act = L.people(S).filter(p => L.asks(S, p)), rep = act.filter(p => (L.reply(S, p.id) || {}).replied).length, sm = L.summary(S);
   const pub = m.published && m.published.sig === L.sig(S, S.month);
   let now = !m.asked ? 1 : (sm.filled === 0 ? (rep < act.length ? 2 : 3) : (sm.empty ? 3 : 4));
   if (pub) now = 5;
@@ -431,7 +454,7 @@ const views = {
   A() {
     const m = cur(), s = step(), nk = L.addMonth(S.month, 1), nx = L.mLabel(nk), t = new Date(), ymd = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'), gone = S.month < ymd(t), soon = S.month < ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 10));
     const wait = s.act - s.rep, row = (n, t, sub, a) => li(`<span class="n ${s.now > n ? 'on' : ''}">${s.now > n ? '✓' : n}</span><span class="g">${t}<small>${sub}</small></span>`, a, '', 'chev ' + (s.now === n ? 'now' : ''));
-    const sched = s.sm.filled ? [s.sm.empty ? s.sm.empty + ' 格缺人' : '', s.sm.check ? s.sm.check + ' 格要確認' : ''].filter(Boolean).join('、') || '都排好了' : '還沒開始';
+    const sched = s.sm.filled ? [s.sm.empty ? s.sm.empty + ' 格缺人' : '', s.sm.check ? s.sm.check + ' 格要確認' : '', teamLeft(s.sm)].filter(Boolean).join('、') || '都排好了' : '還沒開始';
     return {
       t: S.month.split('-')[0] + ' 年 ' + L.mLabel(S.month),
       b: `<p class="mut" style="margin:0">同工打開回覆頁，填的是 <b>${L.mLabel(S.month)}</b>。</p><h2>服事日期</h2><div class="chips">${m.dates.map(d => `<button class="chip" data-a="dateSheet" data-d="${d}">${d}（${L.wdOf(S.month, d)}）</button>`).join('')}<button class="chip" data-a="addDate">＋ 日期</button></div>
@@ -440,8 +463,8 @@ const views = {
     };
   },
   B() {
-    const all = sorted().filter(L.active), wait = all.filter(p => !(L.reply(S, p.id) || {}).replied), list = bSeg === 'wait' ? wait : all;
-    const row = p => { const r = L.reply(S, p.id), n = r && r.replied ? cur().dates.filter(d => r.availableDates.includes(d)).length : 0; return li(`<span class="g">${esc(p.name)}<small>${esc(p.roles.filter(x => !L.eff(p, x).paused).join('、'))}</small></span>${tags([!r || !r.replied ? { k: 'warn', t: '未回' } : n ? { k: 'ok', t: `可以 ${n} 天` } : { k: '', t: '都不行' }])}`, 'reply', p.id, 'chev'); };
+    const all = sorted().filter(p => L.asks(S, p)), wait = all.filter(p => !(L.reply(S, p.id) || {}).replied), list = bSeg === 'wait' ? wait : all;
+    const row = p => { const r = L.reply(S, p.id), days = x => cur().dates.filter(d => x.dates.includes(d)).length, n = r && r.replied ? days({ dates: r.availableDates }) : 0, each = r && r.by ? L.groups(S, p).map(g => { const x = L.replyFor(r, g); return g + (x ? (days(x) ? ` ${days(x)} 天` : ' 都不行') : ' 沒回'); }).join('、') : ''; return li(`<span class="g">${esc(p.name)}<small>${esc(each || p.roles.filter(x => !L.eff(p, x).paused && !L.teams(S).includes(x)).join('、'))}</small></span>${tags([!r || !r.replied ? { k: 'warn', t: '未回' } : n ? { k: 'ok', t: `可以 ${n} 天` } : { k: '', t: '都不行' }])}`, 'reply', p.id, 'chev'); };
     return { t: L.mLabel(S.month) + '回覆', back: 1, b: seg('bSeg', bSeg, [['wait', `還沒回 ${wait.length}`], ['all', `全部 ${all.length}`]]) + (list.length ? `<p class="mut sm">點名字可以幫他填日期。</p><ul class="rows">${list.map(row).join('')}</ul>` : `<p>${all.length ? '大家都回覆了，可以去排班。' : '還沒有同工，請先到「同工」新增。'}</p>`), f: btn('去排班', 'toC', 'go') };
   },
   C() {
@@ -451,14 +474,14 @@ const views = {
     return {
       t: L.mLabel(S.month) + '排班', back: 1,
       b: `<div class="dates">${m.dates.map(d => `<button class="chip ${d === day ? 'on' : ''}" data-a="day" data-d="${d}" aria-pressed="${d === day}">${d}${sm.filled && S.roles.some(r => L.issues(S, d, r).length) ? '<span class="dot" title="有要確認的格子"></span>' : ''}</button>`).join('')}</div>
-      <ul class="rows">${S.roles.map(r => { const n = (m.schedule[day] || {})[r], i = n || sm.filled ? L.issues(S, day, r) : []; return li(`<span class="role">${esc(r)}</span><span class="g">${n ? esc(n) : `<span class="mut">${opt.includes(r) ? '可留空' : sm.filled ? '' : '還沒排'}</span>`}</span>${tags(i)}`, 'pick', r, 'chev'); }).join('')}</ul>
+      <ul class="rows">${S.roles.map(r => { const n = (m.schedule[day] || {})[r], i = n || sm.filled ? L.issues(S, day, r) : []; return li(`<span class="role">${esc(r)}</span><span class="g">${n ? esc(n) : `<span class="mut">${L.teams(S).includes(r) && sm.filled ? '點這裡選小組' : opt.includes(r) ? '可留空' : sm.filled ? '' : '還沒排'}</span>`}</span>${tags(i)}`, 'pick', r, 'chev'); }).join('')}</ul>
       ${cn.length ? `<h2>本月每人次數</h2><div class="chips">${cn.map(([n, c]) => `<span class="tag">${esc(n)} ${c}</span>`).join('')}</div><p style="margin-top:20px">${btn('清空這個月的排班', 'clearSched', 'red txt')}</p>` : ''}`,
       f: sm.filled ? btn('自動排班', 'auto') + btn('去發布', 'toD', 'go') : btn('自動排班', 'auto', 'go')
     };
   },
   D() {
     const ym = past || S.month, old = ym !== S.month, sm = old ? null : L.summary(S), any = Object.keys(S.months[ym].schedule).length;
-    const warn = sm && (sm.empty || sm.check) ? `<div class="note bad">${[sm.empty ? `${sm.empty} 格缺人` : '', sm.check ? `${sm.check} 格要確認` : ''].filter(Boolean).join('、')}，仍然可以發布。<br>${btn('回去排班', 'toC', 'txt')}</div>` : '';
+    const warn = sm && (sm.empty || sm.check || sm.team) ? `<div class="note bad">${[sm.empty ? `${sm.empty} 格缺人` : '', sm.check ? `${sm.check} 格要確認` : '', teamLeft(sm)].filter(Boolean).join('、')}，仍然可以發布。<br>${btn('回去排班', 'toC', 'txt')}</div>` : '';
     return { t: L.mLabel(ym) + '班表', back: 1, b: any ? `${warn}<img class="pic" id="pic" alt="${L.mLabel(ym)}服事表"><p class="mut sm" style="margin-top:8px">長按圖片也可以儲存。</p><button class="chip chk ${titleOn ? 'on' : ''}" data-a="title" aria-pressed="${titleOn}">加上月份標題</button><div class="chips" style="margin-top:16px">${btn('下載圖片', 'down')}${btn('複製文字版', 'copyText')}</div>${old ? `<p style="margin-top:24px">${btn(`改回 ${L.mLabel(ym)} 繼續排`, 'switchMonth', 'txt', ym)}</p>` : ''}` : '<p>還沒有排班，排好之後這裡會出現班表圖。</p>', f: any ? btn('分享班表圖', 'share', 'go') : btn('去排班', 'toC', 'go'), after: any ? () => { draw(ym); } : null };
   },
   E() {
@@ -468,7 +491,7 @@ const views = {
   F() {
     const ms = Object.keys(S.months).filter(k => k !== S.month).length;
     const it = (t, sub, a) => li(`<span class="g">${t}<small>${sub}</small></span>`, a, '', 'chev');
-    return { t: '設定', b: `<ul class="rows">${it('固定聚會日', '每週' + '日一二三四五六'[S.weekday] + '，開始新月份時自動帶入', 'weekday')}${it('服事項目與順序', S.roles.length + ' 項', 'roles')}${it('其他月份', ms ? ms + ' 個月的班表' : '還沒有', 'months')}</ul><h2>連結</h2><ul class="rows">${it('回覆連結', '給所有同工，只能回覆自己的日期', 'copyReply')}${it('管理連結', '只給排班同工，拿到的人可以改全部內容', 'copyAdmin')}</ul><h2>備份</h2><ul class="rows">${it('匯出備份', '把全部資料存成一個檔案', 'exportJ')}${it('匯入備份', '用備份檔取代現在的資料', 'importJ')}</ul><input type="file" id="file" accept=".json,application/json" hidden>`, f: '' };
+    return { t: '設定', b: `<h2 style="margin-top:0">使用教學</h2><ul class="rows">${it('互動教學', '跟著提示按一遍，也有影片', 'learn')}${it('管理者教學', '每月排班、同工名單、備份、交接', 'guideA')}${it('同工教學', '怎麼回覆日期，可以把連結傳給同工', 'guideR')}</ul><h2>排班設定</h2><ul class="rows">${it('固定聚會日', '每週' + '日一二三四五六'[S.weekday] + '，開始新月份時自動帶入', 'weekday')}${it('服事項目與順序', S.roles.length + ' 項', 'roles')}${it('其他月份', ms ? ms + ' 個月的班表' : '還沒有', 'months')}</ul><h2>連結</h2><ul class="rows">${it('回覆連結', '給所有同工，只能回覆自己的日期', 'copyReply')}${it('管理連結', '只給排班同工，拿到的人可以改全部內容', 'copyAdmin')}</ul><h2>備份</h2><ul class="rows">${it('匯出備份', '把全部資料存成一個檔案', 'exportJ')}${it('匯入備份', '用備份檔取代現在的資料', 'importJ')}</ul><input type="file" id="file" accept=".json,application/json" hidden>`, f: '' };
   }
 };
 function plist() {
@@ -506,7 +529,7 @@ function dl(blob, name) { const u = URL.createObjectURL(blob), a = document.crea
 function published() { if (past) return; cur().published = { at: Date.now(), sig: L.sig(S, S.month) }; save(); render(); }
 
 /* ================= 動作 ================= */
-let P = null, picks = null, nm = '';
+let P = null, picks = null, nm = '';  /* picks = { id, tab, by: { 項目: Set 或 null（沒回） } }，tab 空白是全部項目 */
 const confirmS = (t, b, yes, act, d, red) => sheet(t, `<p>${b}</p>`, `<span class="sp"></span>${btn('取消', 'close')}${btn(yes, act, red ? 'red' : 'go', d)}`);
 function openMonth(k) { if (!S.months[k]) S.months[k] = { open: Date.now(), dates: L.genDates(k, S.weekday), schedule: {} }; S.month = k; day = ''; past = ''; bSeg = 'wait'; }
 function monthSheet(keep) {
@@ -515,9 +538,12 @@ function monthSheet(keep) {
   sheet('開始新月份', `<div class="row"><button class="mv" data-a="nm" data-d="-1" aria-label="前一個月">‹</button><b class="g" style="text-align:center;font-size:20px">${nm.split('-')[0]} 年 ${L.mLabel(nm)}</b><button class="mv" data-a="nm" data-d="1" aria-label="後一個月">›</button></div><p>服事日期：${ds.join('、') || '沒有'}</p><p class="mut">${has ? '這個月已經有資料，會直接切過去。' : '回覆會從零開始，' + L.mLabel(S.month) + '的班表和回覆都會保留。'}同工打開回覆頁，也會改成看到 ${L.mLabel(nm)}。</p>`, `<span class="sp"></span>${btn((has ? '切到 ' : '開始 ') + L.mLabel(nm), 'doStart', 'go')}`);
   if (nm === S.month) $('sheet').querySelector('.btn.go').disabled = true;
 }
+const guide = (u, t, c) => { $('toast').hidden = true; const f = document.createElement('div'); f.id = 'frame'; f.className = 'g'; f.innerHTML = `<div><span>${t}</span><button data-a="${c}">複製連結</button><button data-a="demoBack">關閉</button></div><iframe src="${u}?in=1" title="${t}"></iframe>`; document.body.appendChild(f); };
+const tabSets = () => picks.tab ? [picks.by[picks.tab]] : Object.values(picks.by);
+const touch = f => { Object.keys(picks.by).forEach(g => { if (!picks.tab || picks.tab === g) f(picks.by[g] = picks.by[g] || new Set()); }); keepTop(() => replySheet(picks.id)); };
 function replySheet(id) {
-  const p = S.people[id], r = L.reply(S, id);
-  sheet(esc(p.name), `<p class="mut">${r && r.replied ? (r.via === 'online' ? `他在 ${stamp(r.at)} 自己回覆的。` : '由排班同工填寫。') : '還沒回覆。'}點一下選可以服事的日期。</p><div class="big">${cur().dates.map(d => `<button class="chip chk ${picks.has(d) ? 'on' : ''}" data-a="tg" data-d="${d}" aria-pressed="${picks.has(d)}">${d}（${L.wdOf(S.month, d)}）</button>`).join('')}</div><div class="chips" style="margin-top:12px">${btn('全部可以', 'tgAll')}${btn('都不行', 'tgNone')}</div>`, `${r && r.replied ? btn('改成未回', 'unreply', 'txt', id) : ''}<span class="sp"></span>${btn('儲存', 'saveReply', 'go', id)}`);
+  const p = S.people[id], r = L.reply(S, id), gs = Object.keys(picks.by), on = d => tabSets().length > 0 && tabSets().every(s => s && s.has(d));
+  sheet(esc(p.name), `<p class="mut">${r && r.replied ? (r.via === 'online' ? `他在 ${stamp(r.at)} 自己回覆的。` : '由排班同工填寫。') : '還沒回覆。'}${gs.length > 1 ? '先選項目，再點可以服事的日期。' : '點一下選可以服事的日期。'}</p>${gs.length > 1 ? `<div class="chips" style="margin-bottom:16px">${['', ...gs].map(g => `<button class="chip ${picks.tab === g ? 'on' : ''}" data-a="rTab" data-d="${esc(g)}" aria-pressed="${picks.tab === g}">${esc(g || '全部項目')}${g && !picks.by[g] ? '<span class="tag warn">沒回</span>' : ''}</button>`).join('')}</div>` : ''}<div class="big">${cur().dates.map(d => `<button class="chip chk ${on(d) ? 'on' : ''}" data-a="tg" data-d="${d}" aria-pressed="${on(d)}">${d}（${L.wdOf(S.month, d)}）</button>`).join('')}</div><div class="chips" style="margin-top:12px">${btn('全部可以', 'tgAll')}${btn('都不行', 'tgNone')}</div>`, `${r && r.replied ? btn('改成未回', 'unreply', 'txt', id) : ''}<span class="sp"></span>${btn('儲存', 'saveReply', 'go', id)}`);
 }
 function personSheet() {
   const h = P.id && S.people[P.id];
@@ -534,7 +560,7 @@ function readPerson() {
 }
 function rolesSheet() {
   const o = L.optional(S);
-  sheet('服事項目與順序', `<p class="mut sm">排在上面的先選人，班表圖也照這個順序。「可留空」的項目不會自動排，也不算缺人。</p><ul class="rows">${S.roles.map((r, i) => `<li class="row"><span class="g"><b>${esc(r)}</b></span><button class="chip chk ${o.includes(r) ? 'on' : ''}" data-a="ropt" data-d="${esc(r)}" aria-pressed="${o.includes(r)}">可留空</button><button class="mv" data-a="rup" data-d="${i}" ${i ? '' : 'disabled'} aria-label="${esc(r)}上移">↑</button><button class="mv" data-a="rdel" data-d="${esc(r)}" aria-label="刪除${esc(r)}">×</button></li>`).join('')}</ul><label class="f" style="margin-top:16px">新增項目<input id="rn" type="text" placeholder="例如招待" autocomplete="off"></label>`, `<span class="sp"></span>${btn('新增', 'radd', 'go')}`);
+  sheet('服事項目與順序', `<p class="mut sm">排在上面的先選人，班表圖也照這個順序。「可留空」的項目不會自動排，也不算缺人。</p><ul class="rows">${S.roles.map((r, i) => `<li class="row"><span class="g"><b>${esc(r)}</b></span><button class="chip chk ${o.includes(r) ? 'on' : ''}" data-a="ropt" data-d="${esc(r)}" aria-pressed="${o.includes(r)}">可留空</button><button class="mv" data-a="rup" data-d="${i}" ${i ? '' : 'disabled'} aria-label="${esc(r)}上移">↑</button><button class="mv" data-a="rdel" data-d="${esc(r)}" aria-label="刪除${esc(r)}">×</button></li>`).join('')}</ul><h2>由小組輪值的項目</h2><p class="mut sm">這些項目不用回覆，自動排班會讓小組照順序輪流。</p><div class="chips">${S.roles.map(r => `<button class="chip chk ${L.teams(S).includes(r) ? 'on' : ''}" data-a="rteam" data-d="${esc(r)}" aria-pressed="${L.teams(S).includes(r)}">${esc(r)}</button>`).join('')}</div><label class="f" style="margin-top:16px">新增項目<input id="rn" type="text" placeholder="例如招待" autocomplete="off"></label>`, `<span class="sp"></span>${btn('新增', 'radd', 'go')}`);
 }
 const keepTop = f => { const t = $('sheet').querySelector('.bd').scrollTop; f(); $('sheet').querySelector('.bd').scrollTop = t; };
 const A = {
@@ -543,7 +569,7 @@ const A = {
   unlock() { const k = keyOf($('lockIn').value); if (!k) { $('lockMsg').textContent = '連結不完整，請貼上完整的管理連結。'; return; } location.hash = 'k=' + k; location.reload(); },
   /* A */
   pickMonth() {
-    const sub = k => { const m = S.months[k], n = Object.values(m.schedule).reduce((a, d) => a + Object.values(d).filter(Boolean).length, 0), c = L.people(S).filter(p => L.active(p) && (L.reply(S, p.id, k) || {}).replied).length; return [c ? c + ' 人已回' : '', n ? '排好 ' + n + ' 格' : '', m.published ? '已發布' : ''].filter(Boolean).join('、') || '還沒開始'; };
+    const sub = k => { const m = S.months[k], n = Object.values(m.schedule).reduce((a, d) => a + Object.values(d).filter(Boolean).length, 0), c = L.people(S).filter(p => L.asks(S, p) && (L.reply(S, p.id, k) || {}).replied).length; return [c ? c + ' 人已回' : '', n ? '排好 ' + n + ' 格' : '', m.published ? '已發布' : ''].filter(Boolean).join('、') || '還沒開始'; };
     sheet('切換月份', `<div class="note">換了月份，<b>同工的回覆頁也會一起換</b>，其他排班同工的畫面也是。每個月的回覆和班表都會留著。</div><ul class="rows">${Object.keys(S.months).sort().reverse().map(k => li(`<span class="g">${k.split('-')[0]} 年 ${L.mLabel(k)}<small>${sub(k)}</small></span>${k === S.month ? '<span class="tag ok">現在</span>' : ''}`, k === S.month ? 'close' : 'toMonth', k, k === S.month ? 'now' : 'chev')).join('')}</ul>`, `<span class="sp"></span>${btn('開始新月份', 'startMonth')}`);
   },
   toMonth: k => { closeSheet(); change(() => openMonth(k), `已換到 ${L.mLabel(k)}，回覆頁也換了`); },
@@ -558,9 +584,13 @@ const A = {
   askLine() { const t = $('askT').value; if (!DEMO) window.open('https://line.me/R/msg/text/?' + encodeURIComponent(t), '_blank', 'noopener'); closeSheet(); change(() => { cur().asked = Date.now(); }); if (DEMO) toast('預覽版不會真的傳，正式版會打開 LINE'); },
   /* B */
   bSeg: d => { bSeg = d; render(); },
-  reply: id => { const r = L.reply(S, id); picks = new Set(r && r.replied ? r.availableDates : []); replySheet(id); picks.id = id; },
-  tg: d => { if (picks.has(d)) picks.delete(d); else picks.add(d); replySheet(picks.id); }, tgAll: () => { cur().dates.forEach(d => picks.add(d)); replySheet(picks.id); }, tgNone: () => { picks.clear(); replySheet(picks.id); },
-  saveReply: id => { const a = cur().dates.filter(d => picks.has(d)); closeSheet(); change(() => { S.replies[S.month + '~' + id] = { replied: true, availableDates: a, asked: [...cur().dates], at: Date.now(), via: 'admin' }; }, `已填好 ${S.people[id].name} 的日期`); },
+  reply: id => { const r = L.reply(S, id), by = {}; L.groups(S, S.people[id]).forEach(g => { const x = L.replyFor(r, g); by[g] = x ? new Set(x.dates) : null; }); picks = { id, tab: (r && r.by && Object.keys(by).find(g => by[g])) || '', by }; replySheet(id); },
+  rTab: g => { picks.tab = g; keepTop(() => replySheet(picks.id)); },
+  tg: d => { const on = tabSets().every(s => s && s.has(d)); touch(s => on ? s.delete(d) : s.add(d)); }, tgAll: () => touch(s => cur().dates.forEach(d => s.add(d))), tgNone: () => touch(s => s.clear()),
+  saveReply: id => {
+    if (tabSets().every(s => !s)) touch(() => {}); // 沒點日期就儲存＝都不行；別項已回的話，沒回的照樣算沒回
+    const gs = Object.keys(picks.by), ds = cur().dates, by = S.people[id].roles.filter(r => picks.by[L.label(r)]).map(r => ({ role: r, dates: ds.filter(d => picks.by[L.label(r)].has(d)), asked: [...ds] })), a = ds.filter(d => by.some(x => x.dates.includes(d)));
+    closeSheet(); change(() => { S.replies[S.month + '~' + id] = { replied: true, availableDates: a, asked: [...ds], at: Date.now(), via: 'admin', ...(gs.length > 1 ? { by } : {}) }; }, `已填好 ${S.people[id].name} 的日期`); },
   unreply: id => { closeSheet(); change(() => { delete S.replies[S.month + '~' + id]; }, `${S.people[id].name} 改成未回`); },
   /* C */
   day: d => { day = d; render(); },
@@ -569,10 +599,10 @@ const A = {
   clearSched: () => change(() => { cur().schedule = {}; }, '已清空這個月的排班'),
   pick: r => {
     const now = (cur().schedule[day] || {})[r], c = L.counts(S), dy = cur().schedule[day] || {}, G = { ok: [], none: [], no: [], other: [], busy: [] }, busy = p => S.roles.filter(x => x !== r && dy[x] === p.name);
-    sorted().forEach(p => { const inR = p.roles.includes(r); if (inR ? L.eff(p, r).paused : p.status === 'paused') return; G[busy(p).length ? 'busy' : inR ? L.can(S, p.id, day) : 'other'].push(p); });
-    const rank = p => ({ regular: 0, support: 1, training: 2 })[L.eff(p, r).level], row = p => { const e = L.eff(p, r), dup = busy(p), cn = L.can(S, p.id, day), t = []; if (dup.length) t.push({ k: 'warn', t: '已排' + dup.join('、') }); if (!p.roles.includes(r)) t.push(...(cn === 'ok' ? [] : [{ k: cn === 'no' ? 'bad' : 'warn', t: cn === 'no' ? '說不行' : '未回' }])); return li(`<span class="g">${esc(p.name)}${p.name === now ? '（目前）' : ''}<small>${[`本月 ${c[p.name] || 0} 次`, e.level !== 'regular' && p.roles.includes(r) ? LV[e.level] : '', e.note].filter(Boolean).map(esc).join('・')}</small></span>${tags(t)}`, 'put', JSON.stringify([r, p.name]), p.name === now ? 'now' : ''); };
+    sorted().forEach(p => { const inR = p.roles.includes(r); if (inR ? L.eff(p, r).paused : p.status === 'paused') return; G[busy(p).length ? 'busy' : inR ? L.can(S, p.id, day, r).replace('part', 'none') : 'other'].push(p); }); const tm = L.teams(S).includes(r); if (tm) G.other = G.busy = [];
+    const rank = p => ({ regular: 0, support: 1, training: 2 })[L.eff(p, r).level], row = p => { const e = L.eff(p, r), dup = busy(p), cn = L.can(S, p.id, day, r), t = []; if (dup.length) t.push({ k: 'warn', t: '已排' + dup.join('、') }); if (cn === 'part') t.push({ k: 'warn', t: '只回了別項' }); if (!p.roles.includes(r)) t.push(...(cn === 'ok' ? [] : [{ k: cn === 'no' ? 'bad' : 'warn', t: cn === 'no' ? '說不行' : '未回' }])); return li(`<span class="g">${esc(p.name)}${p.name === now ? '（目前）' : ''}<small>${[`本月 ${c[p.name] || 0} 次`, e.level !== 'regular' && p.roles.includes(r) ? LV[e.level] : '', e.note].filter(Boolean).map(esc).join('・')}</small></span>${tags(t)}`, 'put', JSON.stringify([r, p.name]), p.name === now ? 'now' : ''); };
     const sec = (t, k) => G[k].length ? `<h2>${t}</h2><ul class="rows">${G[k].sort((a, b) => k === 'other' || k === 'busy' ? 0 : rank(a) - rank(b) || (c[a.name] || 0) - (c[b.name] || 0)).map(row).join('')}</ul>` : '';
-    sheet(`${day} ${esc(r)}`, sec('可以', 'ok') + sec('還沒回', 'none') + sec('說不行', 'no') + sec('其他同工', 'other') + (G.busy.length ? sec('當天已有服事', 'busy') + '<p class="mut sm" style="margin-top:8px">一人一天只能一項，選了會從原本的項目調過來。</p>' : '') || '<p>沒有可以選的同工。</p>', now ? `<span class="sp"></span>${btn('這格留空', 'put', '', JSON.stringify([r, '']))}` : '');
+    sheet(`${day} ${esc(r)}`, sec(tm ? '小組' : '可以', 'ok') + sec('還沒回', 'none') + sec('說不行', 'no') + sec('其他同工', 'other') + (G.busy.length ? sec('當天已有服事', 'busy') + '<p class="mut sm" style="margin-top:8px">一人一天只能一項，選了會從原本的項目調過來。</p>' : '') || (tm ? '<p>還沒有小組。請到「同工」按「新增同工」，姓名填小組名稱，項目選這一項。</p>' : '<p>沒有可以選的同工。</p>'), now ? `<span class="sp"></span>${btn('這格留空', 'put', '', JSON.stringify([r, '']))}` : '');
   },
   put: d => { const [r, n] = JSON.parse(d); closeSheet(); const x0 = cur().schedule[day] || {}, from = n ? S.roles.filter(k => k !== r && x0[k] === n) : []; change(() => { const x = cur().schedule[day] = cur().schedule[day] || {}; from.forEach(k => delete x[k]); if (n) x[r] = n; else delete x[r]; }, n ? `${day} ${r}：${n}${from.length ? `，${from.join('、')}空出來了` : ''}` : `${day} ${r} 留空`); },
   /* D */
@@ -604,12 +634,16 @@ const A = {
   doWd: d => { closeSheet(); change(() => { S.weekday = Number(d); }, `改成每週${'日一二三四五六'[d]}`); },
   roles: rolesSheet,
   ropt: r => { change(() => { const o = L.optional(S); S.optional = (o.includes(r) ? o.filter(x => x !== r) : [...o, r]).join('\n'); }); keepTop(rolesSheet); },
+  rteam: r => { change(() => { const o = L.teams(S); S.team = (o.includes(r) ? o.filter(x => x !== r) : [...o, r]).join('\n'); }); keepTop(rolesSheet); },
   rup: i => { i = Number(i); change(() => { const a = [...S.roles]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; S.roles = a; }); keepTop(rolesSheet); },
   radd() { const v = $('rn').value.trim(); if (!v) return toast('請先輸入項目名稱'); if (S.roles.includes(v)) return toast(`已經有「${v}」了`); change(() => { S.roles = [...S.roles, v]; }, `已新增「${v}」`); rolesSheet(); },
   rdel: r => confirmS(`刪除「${esc(r)}」？`, `${L.people(S).filter(p => p.roles.includes(r)).length} 位同工的這個項目會拿掉，所有月份的班表也不會再顯示這一列。`, '刪除', 'doRdel', r, 1),
-  doRdel: r => { closeSheet(); change(() => { S.roles = S.roles.filter(x => x !== r); S.optional = L.optional(S).filter(x => x !== r).join('\n'); L.people(S).forEach(p => { p.roles = p.roles.filter(x => x !== r); if (p.info) p.info = p.info.filter(i => i.role !== r); if (p.info && !p.info.length) delete p.info; }); }, `已刪除「${r}」`); },
+  doRdel: r => { closeSheet(); change(() => { S.roles = S.roles.filter(x => x !== r); S.optional = L.optional(S).filter(x => x !== r).join('\n'); S.team = L.teams(S).filter(x => x !== r).join('\n'); L.people(S).forEach(p => { p.roles = p.roles.filter(x => x !== r); if (p.info) p.info = p.info.filter(i => i.role !== r); if (p.info && !p.info.length) delete p.info; }); }, `已刪除「${r}」`); },
   months: () => { const l = Object.keys(S.months).filter(k => k !== S.month).sort().reverse(); sheet('其他月份', l.length ? `<ul class="rows">${l.map(k => li(`<span class="g">${k.split('-')[0]} 年 ${L.mLabel(k)}</span>`, 'past', k, 'chev')).join('')}</ul>` : '<p>開始新月份之後，舊的月份會放在這裡。</p>', `<span class="sp"></span>${btn('開始新月份', 'startMonth')}`); },
   past: k => { past = k; go('D'); },
+  learn: () => guide('learn.html', '互動教學', 'copyLearn'), copyLearn: () => copy(DEMO ? 'https://（正式版會放教學連結）' : site() + 'learn.html', '已複製教學連結，可以貼到 LINE'),
+  guideR: () => guide('guide.html', '同工教學', 'copyGuideR'), guideA: () => guide('guide-admin.html', '管理者教學', 'copyGuideA'),
+  copyGuideR: () => copy(DEMO ? 'https://（正式版會放教學連結）' : site() + 'guide.html#k=' + (S.replyKey || ''), '已複製教學連結，可以貼到 LINE'), copyGuideA: () => copy(DEMO ? 'https://（正式版會放教學連結）' : site() + 'guide-admin.html', '已複製教學連結'),
   copyReply: () => copy(replyUrl(), '已複製回覆連結'),
   copyAdmin: () => DEMO ? toast('預覽版沒有管理連結') : copy(site() + '#k=' + key, '已複製管理連結，只給排班同工'),
   exportJ() { if (DEMO) return toast('預覽版不能下載，正式版會存成檔案'); const c = L.clone(S); delete c.replyKey; dl(new Blob([JSON.stringify(c, null, 1)], { type: 'application/json' }), `教會服事排班備份_${S.month}.json`); toast('已匯出備份'); },
@@ -617,8 +651,12 @@ const A = {
   doImport() { const n = imp; imp = null; closeSheet(); if (n) change(() => { n.replyKey = S.replyKey; if (!n.replyKey) delete n.replyKey; S = n; }, '已匯入備份'); },
   /* 預覽版 */
   demoReset() { S = DEMO_DATA(); past = ''; day = ''; go('A'); save(); render(); toast('已回到一開始的樣子'); },
-  demoFill() { let n = 0; change(() => L.view(S).people.forEach((p, i) => { const k = S.month + '~' + p.id; if (S.replies[k] || i % 6 === 5) return; n++; S.replies[k] = { replied: true, availableDates: cur().dates.filter((d, j) => (i * 2 + j) % 5 !== 0), asked: [...cur().dates], at: Date.now(), via: 'online' }; })); toast(n ? `${n} 位假同工回覆了，留幾位沒回` : '這個月已經模擬過了'); },
-  demoMember() { const f = document.createElement('div'); f.id = 'frame'; f.innerHTML = '<div><span>這是同工看到的回覆頁</span><button data-a="demoBack">回管理頁</button></div><iframe src="reply.html" title="同工回覆頁"></iframe>'; document.body.appendChild(f); },
+  demoFill() { let n = 0; change(() => L.view(S).people.forEach((p, i) => {
+    const k = S.month + '~' + p.id, ds = cur().dates, gs = L.groups(S, S.people[p.id]); if (S.replies[k] || i % 6 === 5) return; n++;
+    const pickD = q => ds.filter((d, j) => (i * 2 + q * 3 + j) % 5 !== 0 && (!q || j % 2)), by = p.roles.filter(r => i % 4 || L.label(r) === gs[0]).map(r => ({ role: r, dates: pickD(gs.indexOf(L.label(r))), asked: [...ds] }));
+    S.replies[k] = { replied: true, availableDates: ds.filter(d => by.some(x => x.dates.includes(d))), asked: [...ds], at: Date.now(), via: 'online', ...(gs.length > 1 ? { by } : {}) };
+  })); toast(n ? `${n} 位假同工回覆了，留幾位沒回` : '這個月已經模擬過了'); },
+  demoMember() { $('toast').hidden = true; const f = document.createElement('div'); f.id = 'frame'; f.innerHTML = '<div><span>這是同工看到的回覆頁</span><button data-a="demoBack">回管理頁</button></div><iframe src="reply.html" title="同工回覆頁"></iframe>'; document.body.appendChild(f); },
   demoBack() { $('frame').remove(); render(); }
 };
 let imp = null;
