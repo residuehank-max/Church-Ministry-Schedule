@@ -21,6 +21,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #demo span{flex:1 0 auto;font-weight:700}#demo button{flex:none;min-height:44px;padding:0 12px;border:1px solid currentColor;border-radius:8px}
 header{flex:none;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;gap:8px;min-height:64px}
 header h1{font-size:24px;line-height:1.3;margin:0;flex:1}
+.mbtn{min-height:48px;font-weight:700;display:inline-flex;align-items:center;gap:12px;white-space:nowrap}.mbtn span{font-size:16px;line-height:1.5;color:var(--main);border:1px solid var(--main);border-radius:10px;padding:4px 12px}
 #sync{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:8px}#sync::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--warn)}#sync.ok::before{background:var(--main)}
 .back{width:48px;height:48px;margin-left:-12px;display:grid;place-items:center;border-radius:12px}
 main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 24px}
@@ -428,14 +429,14 @@ function step() {
 }
 const views = {
   A() {
-    const m = cur(), s = step(), nx = L.mLabel(L.addMonth(S.month, 1)), t = new Date(), ymd = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'), gone = S.month < ymd(t), soon = S.month < ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 10));
+    const m = cur(), s = step(), nk = L.addMonth(S.month, 1), nx = L.mLabel(nk), t = new Date(), ymd = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'), gone = S.month < ymd(t), soon = S.month < ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 10));
     const wait = s.act - s.rep, row = (n, t, sub, a) => li(`<span class="n ${s.now > n ? 'on' : ''}">${s.now > n ? '✓' : n}</span><span class="g">${t}<small>${sub}</small></span>`, a, '', 'chev ' + (s.now === n ? 'now' : ''));
     const sched = s.sm.filled ? [s.sm.empty ? s.sm.empty + ' 格缺人' : '', s.sm.check ? s.sm.check + ' 格要確認' : ''].filter(Boolean).join('、') || '都排好了' : '還沒開始';
     return {
       t: S.month.split('-')[0] + ' 年 ' + L.mLabel(S.month),
-      b: `<h2>服事日期</h2><div class="chips">${m.dates.map(d => `<button class="chip" data-a="dateSheet" data-d="${d}">${d}（${L.wdOf(S.month, d)}）</button>`).join('')}<button class="chip" data-a="addDate">＋ 日期</button></div>
+      b: `<p class="mut" style="margin:0">同工打開回覆頁，填的是 <b>${L.mLabel(S.month)}</b>。</p><h2>服事日期</h2><div class="chips">${m.dates.map(d => `<button class="chip" data-a="dateSheet" data-d="${d}">${d}（${L.wdOf(S.month, d)}）</button>`).join('')}<button class="chip" data-a="addDate">＋ 日期</button></div>
       <h2>這個月的進度</h2><ul class="rows">${row(1, '詢問大家', m.asked ? '已傳，' + stamp(m.asked) : '還沒傳到 LINE', 'ask')}${row(2, '收回覆', `${s.rep}／${s.act} 人已回${wait ? '，還差 ' + wait + ' 人' : ''}`, 'toB')}${row(3, '排班', sched, 'toC')}${row(4, '發布班表', m.published ? (s.pub ? '已發布，' + stamp(m.published.at) : '發布後又改過，記得再傳一次') : '還沒發布', 'toD')}</ul>`,
-      f: gone ? btn('開始 ' + nx, 'startMonth', 'go') : ((s.now === 4 || soon) && s.now < 5 ? btn('開始 ' + nx, 'startMonth', 'txt') : '') + [0, btn('傳 LINE 詢問', 'ask', 'go'), btn('看還差誰', 'toB', 'go'), btn('去排班', 'toC', 'go'), btn('去發布', 'toD', 'go'), btn('開始 ' + nx, 'startMonth', 'go')][s.now]
+      f: gone ? btn((S.months[nk] ? '換到 ' : '開始 ') + nx, S.months[nk] ? 'toMonth' : 'startMonth', 'go', nk) : ((s.now === 4 || soon) && s.now < 5 ? btn((S.months[nk] ? '換到 ' : '開始 ') + nx, S.months[nk] ? 'toMonth' : 'startMonth', 'txt', nk) : '') + [0, btn('傳 LINE 詢問', 'ask', 'go'), btn('看還差誰', 'toB', 'go'), btn('去排班', 'toC', 'go'), btn('去發布', 'toD', 'go'), btn((S.months[nk] ? '換到 ' : '開始 ') + nx, S.months[nk] ? 'toMonth' : 'startMonth', 'go', nk)][s.now]
     };
   },
   B() {
@@ -478,7 +479,7 @@ function render() {
   if (!S) return;
   if (past && !S.months[past]) past = '';
   const v = views[V](), main = document.querySelector('main'), top = main.scrollTop, dx = document.querySelector('.dates') ? document.querySelector('.dates').scrollLeft : 0;
-  $('head').innerHTML = (v.back ? '<button class="back" data-a="back" aria-label="返回"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 5l-7 7 7 7"/></svg></button>' : '') + `<h1>${esc(v.t)}</h1>` + (v.cnt ? `<span class="mut">${v.cnt}</span>` : '') + (V === 'A' && !DEMO ? '<span id="sync"></span>' : '');
+  $('head').innerHTML = (v.back ? '<button class="back" data-a="back" aria-label="返回"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 5l-7 7 7 7"/></svg></button>' : '') + (V === 'A' ? `<h1><button class="mbtn" data-a="pickMonth" aria-label="${esc(v.t)}，切換月份">${esc(v.t)}<span>切換</span></button></h1>` : `<h1>${esc(v.t)}</h1>`) + (v.cnt ? `<span class="mut">${v.cnt}</span>` : '') + (V === 'A' && !DEMO ? '<span id="sync"></span>' : '');
   setOk(ok); $('view').innerHTML = v.b; $('bar').innerHTML = v.f; $('bar').hidden = !v.f;
   $('nav').innerHTML = [['A', '本月'], ['E', '同工'], ['F', '設定']].map(([k, t]) => `<button data-a="tab" data-d="${k}" ${MAIN[V] === k ? 'aria-current="page"' : ''}>${t}</button>`).join('');
   if (v.after) v.after(); main.scrollTop = top; if (document.querySelector('.dates')) document.querySelector('.dates').scrollLeft = dx;
@@ -508,8 +509,9 @@ function published() { if (past) return; cur().published = { at: Date.now(), sig
 let P = null, picks = null, nm = '';
 const confirmS = (t, b, yes, act, d, red) => sheet(t, `<p>${b}</p>`, `<span class="sp"></span>${btn('取消', 'close')}${btn(yes, act, red ? 'red' : 'go', d)}`);
 function openMonth(k) { if (!S.months[k]) S.months[k] = { open: Date.now(), dates: L.genDates(k, S.weekday), schedule: {} }; S.month = k; day = ''; past = ''; bSeg = 'wait'; }
-function monthSheet() {
+function monthSheet(keep) {
   const has = S.months[nm], ds = has ? has.dates : L.genDates(nm, S.weekday);
+  while (!keep && S.months[nm]) nm = L.addMonth(nm, 1);
   sheet('開始新月份', `<div class="row"><button class="mv" data-a="nm" data-d="-1" aria-label="前一個月">‹</button><b class="g" style="text-align:center;font-size:20px">${nm.split('-')[0]} 年 ${L.mLabel(nm)}</b><button class="mv" data-a="nm" data-d="1" aria-label="後一個月">›</button></div><p>服事日期：${ds.join('、') || '沒有'}</p><p class="mut">${has ? '這個月已經有資料，會直接切過去。' : '回覆會從零開始，' + L.mLabel(S.month) + '的班表和回覆都會保留。'}同工打開回覆頁，也會改成看到 ${L.mLabel(nm)}。</p>`, `<span class="sp"></span>${btn((has ? '切到 ' : '開始 ') + L.mLabel(nm), 'doStart', 'go')}`);
   if (nm === S.month) $('sheet').querySelector('.btn.go').disabled = true;
 }
@@ -540,8 +542,13 @@ const A = {
   undo: () => { $('toast').hidden = true; const f = undoFn; undoFn = null; if (f) f(); },
   unlock() { const k = keyOf($('lockIn').value); if (!k) { $('lockMsg').textContent = '連結不完整，請貼上完整的管理連結。'; return; } location.hash = 'k=' + k; location.reload(); },
   /* A */
-  startMonth() { nm = L.addMonth(S.month, 1); monthSheet(); }, nm: d => { nm = L.addMonth(nm, Number(d)); monthSheet(); },
-  doStart() { closeSheet(); const n = nm; go('A'); change(() => openMonth(n), `現在是 ${L.mLabel(n)}`); },
+  pickMonth() {
+    const sub = k => { const m = S.months[k], n = Object.values(m.schedule).reduce((a, d) => a + Object.values(d).filter(Boolean).length, 0), c = L.people(S).filter(p => L.active(p) && (L.reply(S, p.id, k) || {}).replied).length; return [c ? c + ' 人已回' : '', n ? '排好 ' + n + ' 格' : '', m.published ? '已發布' : ''].filter(Boolean).join('、') || '還沒開始'; };
+    sheet('切換月份', `<div class="note">換了月份，<b>同工的回覆頁也會一起換</b>，其他排班同工的畫面也是。每個月的回覆和班表都會留著。</div><ul class="rows">${Object.keys(S.months).sort().reverse().map(k => li(`<span class="g">${k.split('-')[0]} 年 ${L.mLabel(k)}<small>${sub(k)}</small></span>${k === S.month ? '<span class="tag ok">現在</span>' : ''}`, k === S.month ? 'close' : 'toMonth', k, k === S.month ? 'now' : 'chev')).join('')}</ul>`, `<span class="sp"></span>${btn('開始新月份', 'startMonth')}`);
+  },
+  toMonth: k => { closeSheet(); change(() => openMonth(k), `已換到 ${L.mLabel(k)}，回覆頁也換了`); },
+  startMonth() { nm = L.addMonth(S.month, 1); monthSheet(); }, nm: d => { nm = L.addMonth(nm, Number(d)); monthSheet(true); },
+  doStart() { closeSheet(); const n = nm; go('A'); change(() => openMonth(n), `已換到 ${L.mLabel(n)}，回覆頁也換了`); },
   addDate() { const [y, m] = S.month.split('-').map(Number), z = new Date(y, m, 0).getDate(), has = new Set(cur().dates); sheet('新增服事日期', `<div class="chips">${Array.from({ length: z }, (_, i) => m + '/' + (i + 1)).filter(d => !has.has(d)).map(d => `<button class="chip" data-a="doAdd" data-d="${d}">${d}（${L.wdOf(S.month, d)}）</button>`).join('')}</div>`); },
   doAdd: d => { closeSheet(); change(() => { cur().dates = L.sortDates([...cur().dates, d]); }, `已新增 ${d}`); },
   dateSheet: d => { const n = Object.values(cur().schedule[d] || {}).length; confirmS(`${d}（${L.wdOf(S.month, d)}）`, n ? `要移除這一天嗎？已經排好的 ${n} 格也會拿掉。` : '這天沒有聚會的話，可以移除。', '移除這天', 'delDate', d, 1); },
@@ -576,7 +583,7 @@ const A = {
   },
   down() { if (DEMO) { toast('預覽版請長按圖片儲存，正式版會直接下載'); return; } const f = file(); dl(f, f.name); toast('已下載班表圖'); published(); },
   async copyText() { const ym = past || S.month, m = S.months[ym], t = [`【${L.mLabel(ym).replace(' ', '')}教會服事表】`]; m.dates.forEach(d => { t.push('\n📅 ' + d); S.roles.forEach(r => { const n = (m.schedule[d] || {})[r]; if (n) t.push(r + '：' + n); }); }); if (await copy(t.join('\n'), '已複製文字版班表')) published(); },
-  switchMonth: k => { nm = k; monthSheet(); },
+  switchMonth: k => { nm = k; monthSheet(true); },
   /* E */
   eSeg: d => { eSeg = d; render(); },
   person: id => { P = id ? L.clone(S.people[id]) : { name: '', roles: [], info: [] }; $('sheet').innerHTML = ''; personSheet(); if (!id) $('pn').focus(); },
